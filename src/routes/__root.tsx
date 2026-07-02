@@ -77,16 +77,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "UI Foundation — Design System Starter" },
-      { name: "description", content: "A reusable UI foundation with every primitive, state, and interaction — ready to copy into your next project." },
-      { property: "og:title", content: "UI Foundation — Design System Starter" },
-      { property: "og:description", content: "A reusable UI foundation with every primitive, state, and interaction — ready to copy into your next project." },
+      { title: "NoTraceChat — Temporary, anonymous messaging" },
+      { name: "description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
+      { property: "og:title", content: "NoTraceChat — Temporary, anonymous messaging" },
+      { property: "og:description", content: "Temporary messaging without accounts. Share a link, chat anonymously, and let the session disappear." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "UI Foundation — Design System Starter" },
-      { name: "twitter:description", content: "A reusable UI foundation with every primitive, state, and interaction — ready to copy into your next project." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/bcb4b97e-f2c0-4ff0-8882-9f6627eaa96c/id-preview-708421a4--d5927eba-023c-42a0-99fa-c0193c8be9d0.lovable.app-1782932434712.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/bcb4b97e-f2c0-4ff0-8882-9f6627eaa96c/id-preview-708421a4--d5927eba-023c-42a0-99fa-c0193c8be9d0.lovable.app-1782932434712.png" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "NoTraceChat — Temporary, anonymous messaging" },
+      { name: "twitter:description", content: "Temporary messaging without accounts. Share a link, chat anonymously, and let the session disappear." },
     ],
     links: [
       {
