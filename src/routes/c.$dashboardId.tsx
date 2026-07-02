@@ -20,6 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 
 const VISITOR_CHATS_KEY = "ntc_visitor_chats";
+const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-z]{1,64}$/;
 
 export const Route = createFileRoute("/c/$dashboardId")({
   head: () => ({
@@ -65,6 +66,17 @@ function VisitorEntryPage() {
   const [loadingMsg, setLoadingMsg] = useState(LOADING_MESSAGES[0]);
   const [error, setError] = useState<string | null>(null);
 
+  function saveVisitorChat(realDashboardId: string, chatId: string) {
+    try {
+      const raw = localStorage.getItem(VISITOR_CHATS_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+      map[realDashboardId] = chatId;
+      localStorage.setItem(VISITOR_CHATS_KEY, JSON.stringify(map));
+    } catch {
+      /* localStorage unavailable — chat page still works via URL */
+    }
+  }
+
   async function handleStart() {
     if (loading) return;
     setError(null);
@@ -77,12 +89,18 @@ function VisitorEntryPage() {
       });
     }, 900);
     try {
+      const code = dashboardId.trim();
+      if (!SAFE_CODE.test(code)) {
+        navigate({ to: "/expired" });
+        return;
+      }
+
       // 1. Validate dashboard is active + not expired.
       // The param may be either the internal dashboard_id or the 6-char public_chat_code.
       const { data: dashboard, error: dErr } = await supabase
         .from("dashboards")
-        .select("dashboard_id, expires_at, status, chat_count")
-        .or(`dashboard_id.eq.${dashboardId},public_chat_code.eq.${dashboardId.toUpperCase()}`)
+        .select("dashboard_id, expires_at, status, chat_count, public_chat_code")
+        .or(`dashboard_id.eq.${code},public_chat_code.eq.${code.toUpperCase()}`)
         .maybeSingle();
       if (dErr) throw dErr;
       if (!dashboard) {
@@ -95,17 +113,20 @@ function VisitorEntryPage() {
       }
       const realDashboardId = dashboard.dashboard_id;
 
-      // 2. Get next anon_number (retry on unique conflict)
-      let chatId: string | null = null;
-      for (let attempt = 0; attempt < 6; attempt++) {
-        const { data: last } = await supabase
-          .from("conversations")
-          .select("anon_number")
-          .eq("dashboard_id", realDashboardId)
-          .order("anon_number", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        const anonNumber = (last?.anon_number ?? 0) + 1 + attempt;
+      // 2. Create a conversation. Keep this direct and simple: if a number collides,
+      // try the next number and never leave the visitor stuck on the loading state.
+      const { data: existing } = await supabase
+        .from("conversations")
+        .select("anon_number")
+        .eq("dashboard_id", realDashboardId)
+        .order("anon_number", { ascending: false })
+        .limit(1);
+
+      const nextBase = (existing?.[0]?.anon_number ?? 0) + 1;
+      let chatId = "";
+      let anonNumber = nextBase;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        anonNumber = nextBase + attempt;
         const { data: created, error: iErr } = await supabase
           .from("conversations")
           .insert({
@@ -120,9 +141,9 @@ function VisitorEntryPage() {
           chatId = created.id;
           break;
         }
-        if (iErr && (iErr as { code?: string }).code !== "23505") throw iErr;
+        if (iErr?.code !== "23505") throw iErr;
       }
-      if (!chatId) throw new Error("Could not allocate conversation slot");
+      if (!chatId) throw new Error("Could not create conversation");
 
       // 3. Bump dashboard activity (best effort)
       await supabase
@@ -133,17 +154,9 @@ function VisitorEntryPage() {
         })
         .eq("dashboard_id", realDashboardId);
 
-      // 4. Remember ownership locally so the chat page can render immediately.
-      try {
-        const raw = localStorage.getItem(VISITOR_CHATS_KEY);
-        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-        map[realDashboardId] = chatId;
-        localStorage.setItem(VISITOR_CHATS_KEY, JSON.stringify(map));
-      } catch {
-        /* localStorage unavailable — chat page still works via URL */
-      }
+      saveVisitorChat(realDashboardId, chatId);
 
-      navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId: realDashboardId, chatId } });
+      await navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId: realDashboardId, chatId } });
     } catch (e) {
       console.error("startVisitorChat failed", e);
       setError("We couldn't start your chat. Please check your connection and try again.");
