@@ -8,6 +8,7 @@ import {
   adminRunCleanupJobs,
   adminVacuumCleanupJobs,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -131,7 +132,7 @@ function CleanupPage() {
     mutationFn: () => adminEnqueueCleanup({ data: { targets, closedConversationDays: 7 } }),
     onSuccess: (res) => {
       if (res.ok) toast.success(`Queued ${res.inserted} cleanup job${res.inserted === 1 ? "" : "s"}`);
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       refresh();
     },
   });
@@ -140,7 +141,7 @@ function CleanupPage() {
     mutationFn: (includeFailed: boolean) => adminRunCleanupJobs({ data: { limit: 25, includeFailed } }),
     onSuccess: (res) => {
       if (res.ok) toast.success(`Processed ${res.processed}: ${res.succeeded} succeeded, ${res.failed} failed`);
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       refresh();
     },
   });
@@ -149,7 +150,7 @@ function CleanupPage() {
     mutationFn: () => adminVacuumCleanupJobs({ data: { olderThanDays: 30 } }),
     onSuccess: (res) => {
       if (res.ok) toast.success(`Deleted ${res.deleted} completed cleanup job${res.deleted === 1 ? "" : "s"}`);
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       refresh();
     },
   });

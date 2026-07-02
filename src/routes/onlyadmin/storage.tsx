@@ -7,6 +7,7 @@ import {
   adminStorageOverview,
   adminStoragePolicyCheck,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -100,7 +101,7 @@ function StoragePage() {
       if (res.ok) {
         toast.success(res.indexed ? "Storage object deleted and message attachment cleared" : "Storage object deleted");
         refresh();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setDeletePath(null);
     },
   });

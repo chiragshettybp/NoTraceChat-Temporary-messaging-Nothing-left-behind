@@ -162,7 +162,7 @@ export type Database = {
           pin_algo: string
           pin_hash: string
           pin_salt: string
-          role: string
+          role: Database["public"]["Enums"]["admin_role"]
           updated_at: string
         }
         Insert: {
@@ -176,7 +176,7 @@ export type Database = {
           pin_algo?: string
           pin_hash: string
           pin_salt: string
-          role?: string
+          role?: Database["public"]["Enums"]["admin_role"]
           updated_at?: string
         }
         Update: {
@@ -190,7 +190,7 @@ export type Database = {
           pin_algo?: string
           pin_hash?: string
           pin_salt?: string
-          role?: string
+          role?: Database["public"]["Enums"]["admin_role"]
           updated_at?: string
         }
         Relationships: []
@@ -605,10 +605,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      has_admin_role: {
+        Args: {
+          _admin_id: string
+          _role: Database["public"]["Enums"]["admin_role"]
+        }
+        Returns: boolean
+      }
       health_cron_last_run: { Args: { job_name: string }; Returns: string }
     }
     Enums: {
-      [_ in never]: never
+      admin_role: "super_admin" | "moderator" | "readonly" | "support"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -735,6 +742,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      admin_role: ["super_admin", "moderator", "readonly", "support"],
+    },
   },
 } as const

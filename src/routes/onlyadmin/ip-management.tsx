@@ -7,6 +7,7 @@ import {
   adminBlockIp,
   adminUnblockIp,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +80,7 @@ function IpManagementPage() {
       expiresInHours?: number | null;
     }) => adminBlockIp({ data: payload }),
     onSuccess: (r) => {
-      if (!r.ok) return toast.error(`Block failed: ${r.error}`);
+      if (!r.ok) return toast.error(`Block failed: ${adminErrorMessage(r.error, adminRequiredRole(r))}`);
       toast.success("IP blocked");
       setBlockDialog(null);
       setForm({ ip: "", kind: "block", reason: "", notes: "", expiresInHours: "" });
@@ -91,7 +92,7 @@ function IpManagementPage() {
   const unblock = useMutation({
     mutationFn: (ip: string) => adminUnblockIp({ data: { ip } }),
     onSuccess: (r) => {
-      if (!r.ok) return toast.error(`Unblock failed: ${r.error}`);
+      if (!r.ok) return toast.error(`Unblock failed: ${adminErrorMessage(r.error, adminRequiredRole(r))}`);
       toast.success("IP unblocked");
       qc.invalidateQueries({ queryKey: ["admin", "ip-blocks"] });
       qc.invalidateQueries({ queryKey: ["admin", "ip-records"] });

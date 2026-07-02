@@ -8,6 +8,7 @@ import {
   adminDeleteDashboard,
   adminResetDashboardPin,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,7 +84,7 @@ function DashboardsPage() {
       if (res.ok) {
         toast.success("Extended by 60 minutes");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
     },
   });
 
@@ -93,7 +94,7 @@ function DashboardsPage() {
       if (res.ok) {
         toast.success("Dashboard revoked");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
     },
   });
 
@@ -104,7 +105,7 @@ function DashboardsPage() {
       if (res.ok) {
         toast.success("Dashboard deleted");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setDeleteTarget(null);
     },
   });
@@ -114,7 +115,7 @@ function DashboardsPage() {
     mutationFn: (id: string) => adminResetDashboardPin({ data: { id } }),
     onSuccess: (res, id) => {
       if (res.ok) setNewPin({ id, pin: res.pin });
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
     },
   });
 

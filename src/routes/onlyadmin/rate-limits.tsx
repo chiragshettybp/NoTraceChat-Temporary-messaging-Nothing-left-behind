@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminGetRateLimits, adminUpdateRateLimits } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +63,7 @@ function RateLimitsPage() {
   const save = useMutation({
     mutationFn: (payload: FormState) => adminUpdateRateLimits({ data: payload }),
     onSuccess: (r) => {
-      if (!r.ok) return toast.error(`Save failed: ${r.error}`);
+      if (!r.ok) return toast.error(`Save failed: ${adminErrorMessage(r.error, adminRequiredRole(r))}`);
       toast.success("Rate limits updated");
       qc.invalidateQueries({ queryKey: ["admin", "rate-limits"] });
     },
