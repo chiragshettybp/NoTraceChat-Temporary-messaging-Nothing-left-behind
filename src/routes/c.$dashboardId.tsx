@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
   Eye,
   Fingerprint,
@@ -18,7 +17,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { startVisitorChat } from "@/lib/dashboards.functions";
+import { supabase } from "@/integrations/supabase/client";
+
+const VISITOR_CHATS_KEY = "ntc_visitor_chats";
 
 export const Route = createFileRoute("/c/$dashboardId")({
   head: () => ({
