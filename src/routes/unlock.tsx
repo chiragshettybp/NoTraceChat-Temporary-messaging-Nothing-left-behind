@@ -48,7 +48,7 @@ function UnlockPage() {
     setSubmitting(true);
     try {
       const res = await unlock({ data: { dashboardId: idTrimmed, pin } });
-      await router.navigate({ to: "/dashboard/$dashboardId", params: { dashboardId: res.dashboardId } });
+      await router.navigate({ to: "/dashboard" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (msg === "EXPIRED") {
