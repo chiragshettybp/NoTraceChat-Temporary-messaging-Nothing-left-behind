@@ -79,6 +79,7 @@ function VisitorChatPage() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const hostTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const phaseRef = useRef<Phase>("connecting");
 
   const hostHasReplied = useMemo(() => messages.some((m) => m.sender === "host"), [messages]);
   void hostHasReplied;
@@ -86,6 +87,10 @@ function VisitorChatPage() {
     () => lastSeenVisitorIdOf(messages, readAt),
     [messages, readAt],
   );
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   // Initial load (also called on reconnect to backfill)
   const refresh = useCallback(async () => {
@@ -163,7 +168,7 @@ function VisitorChatPage() {
 
   // Realtime: broadcast + presence + typing + read receipts on chat:<uuid>
   useEffect(() => {
-    if (phase === "unauthorized" || phase === "expired") return;
+    if (phaseRef.current === "unauthorized" || phaseRef.current === "expired") return;
     const channel = supabase.channel(`chat:${chatId}`, {
       config: { presence: { key: "visitor" } },
     });
@@ -229,7 +234,7 @@ function VisitorChatPage() {
       channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [chatId, phase, refresh]);
+  }, [chatId, refresh]);
 
   // Outgoing typing signal
   const typing = useMemo(
