@@ -170,7 +170,7 @@ function DashboardPage() {
     }
     let alive = true;
     listMsgs({ data: { dashboardId, conversationId: selectedId } })
-      .then((r) => { if (alive) setMessages((r.messages as Msg[]) ?? []); })
+      .then((r) => { if (alive) setMessages(sortMsgs((r.messages as Msg[]) ?? [])); })
       .catch(() => {});
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
