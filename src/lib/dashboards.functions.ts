@@ -113,3 +113,80 @@ export const createDashboard = createServerFn({ method: "POST" })
 
     return { dashboardId, publicChatCode, expiresAt: expiresAt.toISOString() };
   });
+
+const unlockSchema = z.object({
+  dashboardId: z.string().trim().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/, "Invalid Dashboard ID"),
+  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
+});
+
+const GENERIC_ERROR = "Unable to unlock dashboard. Please verify your Dashboard ID and PIN.";
+const MAX_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
+
+export const unlockDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => unlockSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getSessionConfig } = await import("./session.server");
+    const { useSession } = await import("@tanstack/react-start/server");
+
+    const { data: dashboard } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id, pin_hash, pin_salt, expires_at, status, failed_unlock_attempts, unlock_locked_until")
+      .eq("dashboard_id", data.dashboardId)
+      .maybeSingle();
+
+    // Constant-ish timing: always derive a hash even if row is missing.
+    const saltForHash = dashboard?.pin_salt ?? btoa("dummysalt00000000");
+    const candidateHash = await hashPin(data.pin, saltForHash);
+
+    if (!dashboard) {
+      throw new Error(GENERIC_ERROR);
+    }
+
+    const now = new Date();
+
+    // Rate limit / lockout
+    if (dashboard.unlock_locked_until && new Date(dashboard.unlock_locked_until) > now) {
+      throw new Error("Too many failed attempts. Please try again later.");
+    }
+
+    // Expiration check
+    if (new Date(dashboard.expires_at) <= now || dashboard.status !== "active") {
+      // Trigger cleanup; ignore errors
+      await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboard.dashboard_id);
+      throw new Error("EXPIRED");
+    }
+
+    if (candidateHash !== dashboard.pin_hash) {
+      const attempts = (dashboard.failed_unlock_attempts ?? 0) + 1;
+      const lockUntil =
+        attempts >= MAX_ATTEMPTS ? new Date(now.getTime() + LOCK_MINUTES * 60_000).toISOString() : null;
+      await supabaseAdmin
+        .from("dashboards")
+        .update({ failed_unlock_attempts: attempts, unlock_locked_until: lockUntil })
+        .eq("dashboard_id", dashboard.dashboard_id);
+      throw new Error(GENERIC_ERROR);
+    }
+
+    // Success: reset attempts, bump activity
+    await supabaseAdmin
+      .from("dashboards")
+      .update({
+        failed_unlock_attempts: 0,
+        unlock_locked_until: null,
+        last_activity: now.toISOString(),
+      })
+      .eq("dashboard_id", dashboard.dashboard_id);
+
+    // Set session (lifetime capped to remaining dashboard time)
+    const remainingSec = Math.max(
+      1,
+      Math.floor((new Date(dashboard.expires_at).getTime() - now.getTime()) / 1000),
+    );
+    const sessionConfig = { ...getSessionConfig(), maxAge: remainingSec };
+    const session = await useSession<{ dashboardId: string; expiresAt: string }>(sessionConfig);
+    await session.update({ dashboardId: dashboard.dashboard_id, expiresAt: dashboard.expires_at });
+
+    return { dashboardId: dashboard.dashboard_id, expiresAt: dashboard.expires_at };
+  });
