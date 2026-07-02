@@ -73,8 +73,10 @@ function CreateDashboardPage() {
 
       await router.navigate({ to: "/dashboard" });
     } catch (err) {
-      console.error(err);
-      setError("Could not create your dashboard. Please try again.");
+      console.error("createDashboard failed", err);
+      const message =
+        err instanceof Error && err.message ? err.message : "Unknown error";
+      setError(`Could not create your dashboard: ${message}`);
       setSubmitting(false);
     }
 
