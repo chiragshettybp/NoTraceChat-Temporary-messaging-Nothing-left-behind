@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Lock, Send, ShieldCheck, WifiOff } from "lucide-react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { AlertTriangle, Loader2, Lock, RefreshCw, Send, ShieldCheck, WifiOff } from "lucide-react";
 
 import { PageShell } from "@/components/landing/PageShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,6 +12,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
+import {
+  createTypingSignal,
+  isTerminalSendError,
+  sendWithRetry,
+  type ConnState,
+} from "@/lib/chat-transport";
 
 export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   head: () => ({
@@ -55,40 +62,46 @@ function fmtTime(iso: string) {
 
 function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
-  const navigate = useNavigate();
+  const _navigate = useNavigate();
+  void _navigate;
   const loadChat = useServerFn(getVisitorChat);
   const sendMsg = useServerFn(sendVisitorMessage);
 
   const [phase, setPhase] = useState<Phase>("connecting");
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
   const [anonNumber, setAnonNumber] = useState<number | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
-  const [connState, setConnState] = useState<"online" | "offline">(
-    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "online",
+  const [conn, setConn] = useState<ConnState>(
+    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting",
   );
+  const [hostOnline, setHostOnline] = useState(false);
+  const [hostTyping, setHostTyping] = useState(false);
+  const [readAt, setReadAt] = useState<string | null>(null);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const hostTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hostHasReplied = useMemo(() => messages.some((m) => m.sender === "host"), [messages]);
+  void hostHasReplied;
+  const lastSeenVisitorId = useMemo(
+    () => lastSeenVisitorIdOf(messages, readAt),
+    [messages, readAt],
+  );
 
-  // Online/offline
-  useEffect(() => {
-    const on = () => setConnState("online");
-    const off = () => setConnState("offline");
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-    };
-  }, []);
-
-  // Initial load
+  // Initial load (also called on reconnect to backfill)
   const refresh = useCallback(async () => {
     try {
       const res = await loadChat({ data: { dashboardId, chatId } });
-      setMessages(sortMsgs(res.messages as Msg[]));
+      setMessages((prev) => {
+        // Merge: keep any optimistic-only ids the server hasn't returned yet.
+        const serverIds = new Set(res.messages.map((m) => m.id));
+        const kept = prev.filter((m) => !serverIds.has(m.id));
+        return sortMsgs([...(res.messages as Msg[]), ...kept]);
+      });
       setAnonNumber(res.conversation.anonNumber);
       setExpiresAt(res.expiresAt);
       if (res.conversation.status !== "active") {
@@ -109,24 +122,100 @@ function VisitorChatPage() {
     void refresh();
   }, [refresh]);
 
-  // Realtime: broadcast channel keyed by the chatId (UUID capability).
-  // No DB SELECT surface — server publishes events after each write.
+  // navigator online/offline → conn state
+  useEffect(() => {
+    const on = () => setConn((c) => (c === "offline" ? "reconnecting" : c));
+    const off = () => setConn("offline");
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  // Realtime: broadcast + presence + typing + read receipts on chat:<uuid>
   useEffect(() => {
     if (phase === "unauthorized" || phase === "expired") return;
-    const channel = supabase
-      .channel(`chat:${chatId}`)
+    const channel = supabase.channel(`chat:${chatId}`, {
+      config: { presence: { key: "visitor" } },
+    });
+    channelRef.current = channel;
+
+    const applyPresence = () => {
+      const state = channel.presenceState() as Record<string, Array<{ role?: string }>>;
+      const someoneHost = Object.values(state)
+        .flat()
+        .some((p) => p?.role === "host");
+      setHostOnline(someoneHost);
+    };
+
+    channel
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
         setMessages((prev) => upsertMsg(prev, m));
+        setFailedIds((s) => {
+          if (!s.has(m.id)) return s;
+          const n = new Set(s);
+          n.delete(m.id);
+          return n;
+        });
         if (m.sender === "host") setPhase("active");
       })
       .on("broadcast", { event: "convo-closed" }, () => setPhase("closed"))
       .on("broadcast", { event: "dashboard-ended" }, () => setPhase("expired"))
-      .subscribe();
+      .on("broadcast", { event: "read" }, ({ payload }) => {
+        const at = (payload as { at?: string })?.at;
+        if (at) setReadAt((cur) => (!cur || cur < at ? at : cur));
+      })
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const p = payload as { role?: string; state?: "start" | "stop" };
+        if (p?.role !== "host") return;
+        if (p.state === "stop") {
+          setHostTyping(false);
+          if (hostTypingTimer.current) clearTimeout(hostTypingTimer.current);
+          return;
+        }
+        setHostTyping(true);
+        if (hostTypingTimer.current) clearTimeout(hostTypingTimer.current);
+        hostTypingTimer.current = setTimeout(() => setHostTyping(false), 4000);
+      })
+      .on("presence", { event: "sync" }, applyPresence)
+      .on("presence", { event: "join" }, applyPresence)
+      .on("presence", { event: "leave" }, applyPresence)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          void channel.track({ role: "visitor", at: Date.now() });
+          setConn((prev) => {
+            if (prev !== "online") void refresh(); // backfill anything missed
+            return "online";
+          });
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setConn(navigator.onLine ? "reconnecting" : "offline");
+        } else if (status === "CLOSED") {
+          setConn((c) => (c === "offline" ? c : "reconnecting"));
+        }
+      });
+
     return () => {
+      if (hostTypingTimer.current) clearTimeout(hostTypingTimer.current);
+      channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [chatId, phase]);
+  }, [chatId, phase, refresh]);
+
+  // Outgoing typing signal
+  const typing = useMemo(
+    () =>
+      createTypingSignal((state) => {
+        channelRef.current?.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { role: "visitor", state },
+        });
+      }),
+    [],
+  );
 
   // Countdown / expiration watcher
   useEffect(() => {
@@ -140,12 +229,36 @@ function VisitorChatPage() {
   // Auto-scroll on new messages
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length]);
+  }, [messages.length, hostTyping]);
+
+  const attemptSend = useCallback(
+    async (clientId: string, text: string) => {
+      try {
+        await sendWithRetry(sendMsg, { data: { dashboardId, chatId, body: text, clientId } });
+        setFailedIds((s) => {
+          if (!s.has(clientId)) return s;
+          const n = new Set(s);
+          n.delete(clientId);
+          return n;
+        });
+      } catch (e) {
+        setFailedIds((s) => new Set(s).add(clientId));
+        if (isTerminalSendError(e)) {
+          const msg = e instanceof Error ? e.message : "";
+          if (msg === "CONVERSATION_CLOSED") setPhase("closed");
+          else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
+          else if (msg === "UNAUTHORIZED") setPhase("unauthorized");
+        }
+      }
+    },
+    [chatId, dashboardId, sendMsg],
+  );
 
   async function handleSend() {
     const text = body.trim();
     if (!text || sending || phase === "closed" || phase === "expired") return;
     setSending(true);
+    typing.stop();
     const clientId = crypto.randomUUID();
     const optimistic: Msg = {
       id: clientId,
@@ -155,19 +268,22 @@ function VisitorChatPage() {
     };
     setMessages((prev) => upsertMsg(prev, optimistic));
     setBody("");
-    try {
-      await sendMsg({ data: { dashboardId, chatId, body: text, clientId } });
-    } catch (e) {
-      // Roll back optimistic entry on failure.
-      setMessages((prev) => prev.filter((x) => x.id !== clientId));
-      setBody(text);
-      const msg = e instanceof Error ? e.message : "";
-      if (msg === "CONVERSATION_CLOSED") setPhase("closed");
-      else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
-    } finally {
-      setSending(false);
-    }
+    await attemptSend(clientId, text);
+    setSending(false);
   }
+
+  const retryMessage = useCallback(
+    (m: Msg) => {
+      setFailedIds((s) => {
+        if (!s.has(m.id)) return s;
+        const n = new Set(s);
+        n.delete(m.id);
+        return n;
+      });
+      void attemptSend(m.id, m.body);
+    },
+    [attemptSend],
+  );
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -203,12 +319,12 @@ function VisitorChatPage() {
   }
 
   const statusBadge =
-    phase === "connecting"
-      ? { label: "Connecting", tone: "muted" as const }
-      : phase === "reconnecting"
+    conn === "offline"
+      ? { label: "Offline", tone: "warn" as const }
+      : conn === "reconnecting" || phase === "reconnecting"
         ? { label: "Reconnecting", tone: "warn" as const }
-        : connState === "offline"
-          ? { label: "Offline", tone: "warn" as const }
+        : phase === "connecting" || conn === "connecting"
+          ? { label: "Connecting", tone: "muted" as const }
           : phase === "waiting"
             ? { label: "Waiting for host", tone: "muted" as const }
             : { label: "Live", tone: "ok" as const };
@@ -225,8 +341,15 @@ function VisitorChatPage() {
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">Anonymous Conversation</div>
-                <div className="text-xs text-muted-foreground">
-                  {anonNumber ? `Visitor #${anonNumber}` : "Temporary session"}
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${
+                      hostOnline ? "bg-emerald-400" : "bg-muted-foreground/40"
+                    }`}
+                    aria-hidden
+                  />
+                  <span>{hostOnline ? "Host online" : "Host away"}</span>
+                  {anonNumber && <span className="opacity-60">· Visitor #{anonNumber}</span>}
                 </div>
               </div>
             </div>
@@ -245,7 +368,7 @@ function VisitorChatPage() {
           </div>
 
           {/* Offline banner */}
-          {connState === "offline" && (
+          {conn === "offline" && (
             <Alert className="rounded-none border-x-0 border-t-0 border-border/50 bg-amber-500/5">
               <WifiOff className="h-4 w-4" />
               <AlertDescription>You're offline. Trying to reconnect…</AlertDescription>
@@ -266,9 +389,30 @@ function VisitorChatPage() {
             )}
             <ol className="space-y-2">
               {messages.map((m) => (
-                <MessageRow key={m.id} m={m} />
+                <MessageRow
+                  key={m.id}
+                  m={m}
+                  seen={
+                    m.sender === "visitor" &&
+                    !!readAt &&
+                    m.created_at <= readAt &&
+                    m.id === lastSeenVisitorId
+                  }
+                  failed={failedIds.has(m.id)}
+                  onRetry={() => retryMessage(m)}
+                />
               ))}
             </ol>
+            {hostTyping && (
+              <div className="mt-2 flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
+                <span className="inline-flex gap-1">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+                </span>
+                <span>Host is typing…</span>
+              </div>
+            )}
           </div>
 
           {/* Composer */}
@@ -276,7 +420,12 @@ function VisitorChatPage() {
             <CardContent className="flex items-end gap-2 p-0">
               <Textarea
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                  if (e.target.value.trim()) typing.bump();
+                  else typing.stop();
+                }}
+                onBlur={() => typing.stop()}
                 onKeyDown={onKeyDown}
                 placeholder="Type a message… (Enter to send, Shift+Enter for new line)"
                 rows={1}
@@ -303,26 +452,65 @@ function VisitorChatPage() {
       </section>
     </PageShell>
   );
+}
 
-  function MessageRow({ m }: { m: Msg }) {
-    const mine = m.sender === "visitor";
-    return (
-      <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+function lastSeenVisitorIdOf(messages: Msg[], readAt: string | null): string | null {
+  if (!readAt) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.sender === "visitor" && m.created_at <= readAt) return m.id;
+  }
+  return null;
+}
+
+function MessageRow({
+  m,
+  seen,
+  failed,
+  onRetry,
+}: {
+  m: Msg;
+  seen: boolean;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  const mine = m.sender === "visitor";
+  return (
+    <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+      <div className="flex max-w-[80%] flex-col items-end gap-1">
         <div
-          className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
+          className={`rounded-2xl px-3 py-2 text-sm shadow-sm ${
             mine
               ? "bg-primary text-primary-foreground rounded-br-sm"
               : "border border-border/50 bg-card/50 rounded-bl-sm"
           }`}
         >
           <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>
-          <div className={`mt-1 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+          <div
+            className={`mt-1 text-[10px] ${
+              mine ? "text-primary-foreground/70" : "text-muted-foreground"
+            }`}
+          >
             {fmtTime(m.created_at)}
           </div>
         </div>
-      </li>
-    );
-  }
+        {mine && failed && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/20"
+          >
+            <AlertTriangle className="h-3 w-3" />
+            Failed — tap to retry
+            <RefreshCw className="h-3 w-3" />
+          </button>
+        )}
+        {mine && !failed && seen && (
+          <span className="text-[10px] text-muted-foreground">Seen</span>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function EmptyState({ icon, title, desc }: { icon: React.ReactNode; title: string; desc?: string }) {

@@ -661,15 +661,20 @@ export const markConversationRead = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => markReadSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const at = new Date().toISOString();
     await supabaseAdmin
       .from("conversations")
       .update({ unread_host: 0 })
       .eq("id", data.conversationId)
       .eq("dashboard_id", data.dashboardId);
-    await broadcast(`dash:${data.dashboardId}`, "convo-update", {
-      id: data.conversationId,
-      unread_host: 0,
-    });
+    await Promise.all([
+      broadcast(`dash:${data.dashboardId}`, "convo-update", {
+        id: data.conversationId,
+        unread_host: 0,
+      }),
+      // Read receipt: visitor listens on chat:<id> and marks their own msgs "Seen".
+      broadcast(`chat:${data.conversationId}`, "read", { at }),
+    ]);
     return { ok: true };
   });
 

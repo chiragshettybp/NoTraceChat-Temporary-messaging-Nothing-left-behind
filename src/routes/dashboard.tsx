@@ -1,8 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  Clock, Copy, QrCode, Search, Settings2, X, Send, Trash2, ShieldAlert,
+  AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
   MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu,
 } from "lucide-react";
 import QRCode from "qrcode";
@@ -27,6 +28,12 @@ import {
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
   listHostConversations, listHostMessages,
 } from "@/lib/dashboards.functions";
+import {
+  createTypingSignal,
+  isTerminalSendError,
+  sendWithRetry,
+  type ConnState,
+} from "@/lib/chat-transport";
 
 type Convo = {
   id: string;
@@ -84,8 +91,13 @@ function DashboardPage() {
   const [conversations, setConversations] = useState<Convo[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [rtStatus, setRtStatus] = useState<"connecting" | "online" | "offline">("connecting");
+  const [rtStatus, setRtStatus] = useState<ConnState>("connecting");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
+  const [visitorOnline, setVisitorOnline] = useState(false);
+  const [visitorTyping, setVisitorTyping] = useState(false);
+  const chatChannelRef = useRef<RealtimeChannel | null>(null);
+  const visitorTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
@@ -154,13 +166,84 @@ function DashboardPage() {
         router.navigate({ to: "/expired" });
       })
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") setRtStatus("online");
-        else if (status === "CLOSED" || status === "CHANNEL_ERROR") setRtStatus("offline");
+        if (status === "SUBSCRIBED") {
+          setRtStatus((prev) => {
+            if (prev !== "online" && dashboardId) {
+              // Backfill anything missed while disconnected.
+              listConvos({ data: { dashboardId } })
+                .then((r) => setConversations((r.conversations as Convo[]) ?? []))
+                .catch(() => {});
+            }
+            return "online";
+          });
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setRtStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
+        } else if (status === "CLOSED") {
+          setRtStatus((c) => (c === "offline" ? c : "reconnecting"));
+        }
       });
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [meta, dashboardId, router]);
+  }, [meta, dashboardId, router, listConvos]);
+
+  // navigator online/offline
+  useEffect(() => {
+    const on = () => setRtStatus((c) => (c === "offline" ? "reconnecting" : c));
+    const off = () => setRtStatus("offline");
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  // Per-selected chat channel: presence + typing + read receipt echo.
+  useEffect(() => {
+    if (!selectedId) {
+      setVisitorOnline(false);
+      setVisitorTyping(false);
+      chatChannelRef.current = null;
+      return;
+    }
+    const channel = supabase.channel(`chat:${selectedId}`, {
+      config: { presence: { key: "host" } },
+    });
+    chatChannelRef.current = channel;
+
+    const applyPresence = () => {
+      const state = channel.presenceState() as Record<string, Array<{ role?: string }>>;
+      const anyVisitor = Object.values(state).flat().some((p) => p?.role === "visitor");
+      setVisitorOnline(anyVisitor);
+    };
+
+    channel
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const p = payload as { role?: string; state?: "start" | "stop" };
+        if (p?.role !== "visitor") return;
+        if (p.state === "stop") {
+          setVisitorTyping(false);
+          if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+          return;
+        }
+        setVisitorTyping(true);
+        if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+        visitorTypingTimer.current = setTimeout(() => setVisitorTyping(false), 4000);
+      })
+      .on("presence", { event: "sync" }, applyPresence)
+      .on("presence", { event: "join" }, applyPresence)
+      .on("presence", { event: "leave" }, applyPresence)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void channel.track({ role: "host", at: Date.now() });
+      });
+
+    return () => {
+      if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+      chatChannelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [selectedId]);
 
   // Load messages when selection changes (session-gated server fn)
   useEffect(() => {
@@ -174,6 +257,68 @@ function DashboardPage() {
       .catch(() => {});
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
+
+  // Optimistic send + retry (host side)
+  const sendMsgFn = useServerFn(sendHostMessage);
+  const attemptHostSend = useCallback(
+    async (conversationId: string, clientId: string, text: string) => {
+      try {
+        await sendWithRetry(sendMsgFn, {
+          data: { dashboardId: dashboardId!, conversationId, body: text, clientId },
+        });
+        setFailedIds((s) => {
+          if (!s.has(clientId)) return s;
+          const n = new Set(s);
+          n.delete(clientId);
+          return n;
+        });
+      } catch (e) {
+        setFailedIds((s) => new Set(s).add(clientId));
+        if (isTerminalSendError(e) && (e as Error).message === "DASHBOARD_EXPIRED") {
+          router.navigate({ to: "/expired" });
+        }
+      }
+    },
+    [dashboardId, router, sendMsgFn],
+  );
+
+  const doHostSend = useCallback(
+    async (conversationId: string, text: string) => {
+      if (!dashboardId) return;
+      const clientId = crypto.randomUUID();
+      const optimistic: Msg = {
+        id: clientId,
+        conversation_id: conversationId,
+        sender: "host",
+        body: text,
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => upsertMsg(prev, optimistic));
+      await attemptHostSend(conversationId, clientId, text);
+    },
+    [attemptHostSend, dashboardId],
+  );
+
+  const retryHostMessage = useCallback(
+    (m: Msg) => {
+      setFailedIds((s) => {
+        if (!s.has(m.id)) return s;
+        const n = new Set(s);
+        n.delete(m.id);
+        return n;
+      });
+      void attemptHostSend(m.conversation_id, m.id, m.body);
+    },
+    [attemptHostSend],
+  );
+
+  const sendHostTyping = useCallback((state: "start" | "stop") => {
+    chatChannelRef.current?.send({
+      type: "broadcast",
+      event: "typing",
+      payload: { role: "host", state },
+    });
+  }, []);
 
   if (error) {
     return (
@@ -251,6 +396,12 @@ function DashboardPage() {
                 dashboardId={dashboardId}
                 convo={selected}
                 messages={messages.filter((m) => m.conversation_id === selected.id)}
+                failedIds={failedIds}
+                visitorOnline={visitorOnline}
+                visitorTyping={visitorTyping}
+                onSend={(text) => void doHostSend(selected.id, text)}
+                onRetry={retryHostMessage}
+                onTyping={sendHostTyping}
                 onClosed={() => setSelectedId(null)}
               />
             ) : (
@@ -283,7 +434,7 @@ function SidebarInner({
   conversations: Convo[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  rtStatus: "connecting" | "online" | "offline";
+  rtStatus: ConnState;
   router: ReturnType<typeof useRouter>;
 }) {
   const [query, setQuery] = useState("");
@@ -298,7 +449,7 @@ function SidebarInner({
       <div className="border-b border-border/60 p-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className={cn("h-2 w-2 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
-          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}
+          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : rtStatus === "reconnecting" ? "Reconnecting" : "Connecting"}
           <span className="ml-auto font-mono text-[10px] uppercase tracking-wider">{dashboardId.slice(0, 6)}…</span>
         </div>
         <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
@@ -533,34 +684,42 @@ function SettingsAndEnd({
 // ---------------------------------------------------------------------------
 
 function ConversationPanel({
-  dashboardId, convo, messages, onClosed,
-}: { dashboardId: string; convo: Convo; messages: Msg[]; onClosed: () => void }) {
-  const send = useServerFn(sendHostMessage);
+  dashboardId, convo, messages, failedIds, visitorOnline, visitorTyping,
+  onSend, onRetry, onTyping, onClosed,
+}: {
+  dashboardId: string;
+  convo: Convo;
+  messages: Msg[];
+  failedIds: Set<string>;
+  visitorOnline: boolean;
+  visitorTyping: boolean;
+  onSend: (text: string) => void;
+  onRetry: (m: Msg) => void;
+  onTyping: (state: "start" | "stop") => void;
+  onClosed: () => void;
+}) {
   const markRead = useServerFn(markConversationRead);
   const close = useServerFn(closeConversation);
   const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const typing = useMemo(() => createTypingSignal(onTyping), [onTyping]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length]);
+  }, [messages.length, visitorTyping]);
 
   useEffect(() => {
     if (convo.unread_host > 0) markRead({ data: { dashboardId, conversationId: convo.id } }).catch(() => {});
   }, [convo.id, convo.unread_host, dashboardId, markRead]);
 
-  async function doSend() {
+  function doSend() {
     const trimmed = body.trim();
-    if (!trimmed || sending) return;
-    setSending(true);
-    try {
-      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed, clientId: crypto.randomUUID() } });
-      setBody("");
-    } catch { /* noop */ } finally {
-      setSending(false);
-    }
+    if (!trimmed) return;
+    typing.stop();
+    setBody("");
+    onSend(trimmed);
   }
 
   async function doClose() {
@@ -576,7 +735,17 @@ function ConversationPanel({
         <div className="ds-tile tint-indigo h-9 w-9"><MessageSquare className="h-4 w-4 text-white" /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">Anonymous #{convo.anon_number}</div>
-          <div className="text-[11px] text-muted-foreground">Started {new Date(convo.created_at).toLocaleString()}</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span
+              className={cn(
+                "inline-block h-1.5 w-1.5 rounded-full",
+                visitorOnline ? "bg-emerald-400" : "bg-muted-foreground/40",
+              )}
+              aria-hidden
+            />
+            <span>{visitorOnline ? "Visitor online" : "Visitor away"}</span>
+            <span className="opacity-60">· Started {new Date(convo.created_at).toLocaleString()}</span>
+          </div>
         </div>
         {!confirmClose ? (
           <Button size="sm" variant="ghost" onClick={() => setConfirmClose(true)}>
@@ -599,19 +768,44 @@ function ConversationPanel({
           </div>
         ) : (
           <div className="space-y-2">
-            {messages.map((m) => (
-              <div key={m.id} className={cn("flex", m.sender === "host" ? "justify-end" : "justify-start")}>
-                <div className={cn(
-                  "max-w-[75%] rounded-2xl px-3.5 py-2 text-sm",
-                  m.sender === "host" ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
-                )}>
-                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
-                  <div className={cn("mt-1 text-[10px]", m.sender === "host" ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                    {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {messages.map((m) => {
+              const mine = m.sender === "host";
+              const failed = failedIds.has(m.id);
+              return (
+                <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                  <div className="flex max-w-[75%] flex-col items-end gap-1">
+                    <div className={cn(
+                      "rounded-2xl px-3.5 py-2 text-sm",
+                      mine ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
+                    )}>
+                      <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                      <div className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
+                        {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </div>
+                    </div>
+                    {mine && failed && (
+                      <button
+                        type="button"
+                        onClick={() => onRetry(m)}
+                        className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/20"
+                      >
+                        <AlertTriangle className="h-3 w-3" /> Failed — tap to retry <RefreshCw className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
+          </div>
+        )}
+        {visitorTyping && (
+          <div className="mt-2 flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
+            <span className="inline-flex gap-1">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.2s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.1s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+            </span>
+            <span>Visitor is typing…</span>
           </div>
         )}
       </div>
@@ -620,7 +814,12 @@ function ConversationPanel({
         <div className="flex items-end gap-2">
           <Textarea
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => {
+              setBody(e.target.value);
+              if (e.target.value.trim()) typing.bump();
+              else typing.stop();
+            }}
+            onBlur={() => typing.stop()}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -631,8 +830,8 @@ function ConversationPanel({
             rows={1}
             className="max-h-40 min-h-[44px] resize-none"
           />
-          <Button onClick={doSend} disabled={!body.trim() || sending} size="icon" className="h-11 w-11 shrink-0">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          <Button onClick={doSend} disabled={!body.trim()} size="icon" className="h-11 w-11 shrink-0">
+            <Send className="h-4 w-4" />
           </Button>
         </div>
       </div>
