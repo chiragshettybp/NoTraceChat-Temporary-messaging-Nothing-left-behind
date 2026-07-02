@@ -536,7 +536,7 @@ function VisitorChatPage() {
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.1s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
                 </span>
-                <span>Host is typing…</span>
+                <span>{companyName ?? "Host"} is typing…</span>
               </div>
             )}
           </div>
