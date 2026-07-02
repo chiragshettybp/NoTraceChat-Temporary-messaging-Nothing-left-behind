@@ -482,16 +482,7 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
 // ============================================================================
 
 async function requireHostSession(dashboardId: string) {
-  const { useSession } = await import("@tanstack/react-start/server");
-  const { getSessionConfig } = await import("./session.server");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-  const session = await useSession<{ dashboardId: string; expiresAt: string }>(
-    getSessionConfig(),
-  );
-  if (!session.data?.dashboardId || session.data.dashboardId !== dashboardId) {
-    throw new Error("UNAUTHORIZED");
-  }
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
     .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count")

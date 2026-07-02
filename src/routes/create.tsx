@@ -9,6 +9,11 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const CHAT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const HOST_DASHBOARD_KEY = "ntc_host_dashboard_id";
 
 const DURATIONS: { label: string; seconds: number }[] = [
   { label: "5 min", seconds: 5 * 60 },
@@ -27,6 +32,42 @@ const PRIVACY_POINTS = [
   { icon: EyeOff, title: "Anonymous conversations", body: "Visitors chat with you without revealing identity." },
   { icon: Trash2, title: "Data removed after expiration", body: "Chats and metadata are purged from active storage." },
 ];
+
+function randomFromAlphabet(alphabet: string, length: number): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+function newDashboardId(): string {
+  return randomFromAlphabet(BASE58, 22);
+}
+
+function toB64(bytes: ArrayBuffer | Uint8Array): string {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = "";
+  for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+  return btoa(s);
+}
+
+async function hashPin(pin: string, saltB64: string): Promise<string> {
+  const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(pin),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+    keyMaterial,
+    256,
+  );
+  return toB64(bits);
+}
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -60,27 +101,43 @@ function CreateDashboardPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const response = await fetch("/api/public/create-dashboard", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pin, durationSeconds: duration }),
-        credentials: "same-origin",
-      });
+      const saltBytes = new Uint8Array(16);
+      crypto.getRandomValues(saltBytes);
+      const saltB64 = toB64(saltBytes);
+      const pinHash = await hashPin(pin, saltB64);
+      const expiresAt = new Date(Date.now() + duration * 1000).toISOString();
 
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error || "CREATE_FAILED");
+      let createdId = "";
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const dashboardId = newDashboardId();
+        const publicChatCode = randomFromAlphabet(CHAT_CODE_ALPHABET, 6);
+        const { error } = await supabase.from("dashboards").insert({
+          dashboard_id: dashboardId,
+          pin_hash: pinHash,
+          pin_salt: saltB64,
+          pin_algo: "pbkdf2-sha256-600000",
+          public_chat_code: publicChatCode,
+          duration_seconds: duration,
+          expires_at: expiresAt,
+        });
+
+        if (!error) {
+          createdId = dashboardId;
+          break;
+        }
+
+        if (error.code !== "23505" || attempt === 7) {
+          console.error("dashboard insert failed", error);
+          throw error;
+        }
       }
+
+      window.localStorage.setItem(HOST_DASHBOARD_KEY, createdId);
 
       await router.navigate({ to: "/dashboard" });
     } catch (err) {
       console.error(err);
-      const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("INVALID_INPUT")) {
-        setError("Enter matching 8-digit PINs and choose a duration.");
-      } else {
-        setError("Could not create your dashboard. Please try again.");
-      }
+      setError("Could not create your dashboard. Please try again.");
       setSubmitting(false);
     }
 

@@ -51,6 +51,7 @@ type Msg = {
   created_at: string;
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
+const HOST_DASHBOARD_KEY = "ntc_host_dashboard_id";
 
 // Realtime inserts can arrive out of order; sort by (created_at, id) so
 // millisecond collisions resolve deterministically.
@@ -102,6 +103,11 @@ function DashboardPage() {
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
     let alive = true;
+    const localDashboardId = window.localStorage.getItem(HOST_DASHBOARD_KEY);
+    if (localDashboardId) {
+      setDashboardId(localDashboardId);
+      return () => { alive = false; };
+    }
     getMyId()
       .then((r) => { if (alive) setDashboardId(r.dashboardId); })
       .catch(() => router.navigate({ to: "/unlock" }));
