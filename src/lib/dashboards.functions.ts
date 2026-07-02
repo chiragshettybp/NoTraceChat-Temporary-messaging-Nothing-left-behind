@@ -539,6 +539,7 @@ export const getHostDashboard = createServerFn({ method: "POST" })
         durationSeconds: dashboard.duration_seconds,
         chatCount: dashboard.chat_count,
         settings: dashboard.settings as Record<string, boolean>,
+        companyName: dashboard.company_name ?? null,
       } as const;
     } catch (e) {
       const code = e instanceof Error ? e.message : "EXPIRED";
