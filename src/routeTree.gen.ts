@@ -24,6 +24,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
 import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
+import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
@@ -103,6 +104,11 @@ const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
   path: '/dashboards',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminConversationsRoute = OnlyadminConversationsRouteImport.update({
+  id: '/conversations',
+  path: '/conversations',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const CDashboardIdRoute = CDashboardIdRouteImport.update({
   id: '/c/$dashboardId',
   path: '/c/$dashboardId',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -195,6 +204,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin/'
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin'
@@ -234,6 +245,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin/'
@@ -365,6 +377,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminDashboardsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/conversations': {
+      id: '/onlyadmin/conversations'
+      path: '/conversations'
+      fullPath: '/onlyadmin/conversations'
+      preLoaderRoute: typeof OnlyadminConversationsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/c/$dashboardId': {
       id: '/c/$dashboardId'
       path: '/c/$dashboardId'
@@ -390,12 +409,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface OnlyadminRouteRouteChildren {
+  OnlyadminConversationsRoute: typeof OnlyadminConversationsRoute
   OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
 }
 
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
+  OnlyadminConversationsRoute: OnlyadminConversationsRoute,
   OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
   OnlyadminLoginRoute: OnlyadminLoginRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
