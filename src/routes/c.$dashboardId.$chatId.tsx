@@ -87,6 +87,7 @@ function fmtTime(iso: string) {
 function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
   const ensureFiles = useServerFn(ensureChatFilesBucket);
+  const fetchVisitorChat = useServerFn(getVisitorChat);
 
   const [phase, setPhase] = useState<Phase>("connecting");
   const [messages, setMessages] = useState<Msg[]>([]);
