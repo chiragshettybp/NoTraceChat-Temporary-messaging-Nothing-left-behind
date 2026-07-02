@@ -556,7 +556,7 @@ function ConversationPanel({
     if (!trimmed || sending) return;
     setSending(true);
     try {
-      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed } });
+      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed, clientId: crypto.randomUUID() } });
       setBody("");
     } catch { /* noop */ } finally {
       setSending(false);
