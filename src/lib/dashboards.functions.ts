@@ -224,6 +224,80 @@ export const joinChat = createServerFn({ method: "POST" })
   });
 
 // ============================================================================
+// Visitor: start a new anonymous conversation
+// ============================================================================
+
+export const startVisitorChat = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { useSession } = await import("@tanstack/react-start/server");
+    const { getVisitorSessionConfig } = await import("./session.server");
+
+    const { data: dashboard } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id, expires_at, status, chat_count")
+      .eq("dashboard_id", data.dashboardId)
+      .maybeSingle();
+
+    if (!dashboard) throw new Error("EXPIRED");
+    const now = new Date();
+    if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= now) {
+      await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboard.dashboard_id);
+      throw new Error("EXPIRED");
+    }
+
+    // Next anon number for this dashboard
+    const { data: last } = await supabaseAdmin
+      .from("conversations")
+      .select("anon_number")
+      .eq("dashboard_id", dashboard.dashboard_id)
+      .order("anon_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const anonNumber = (last?.anon_number ?? 0) + 1;
+
+    const { data: created, error } = await supabaseAdmin
+      .from("conversations")
+      .insert({
+        dashboard_id: dashboard.dashboard_id,
+        anon_number: anonNumber,
+        status: "active",
+        unread_host: 0,
+      })
+      .select("id")
+      .single();
+
+    if (error || !created) {
+      console.error("startVisitorChat insert failed", error);
+      throw new Error("Failed to start chat");
+    }
+
+    await supabaseAdmin
+      .from("dashboards")
+      .update({
+        chat_count: (dashboard.chat_count ?? 0) + 1,
+        last_activity: now.toISOString(),
+      })
+      .eq("dashboard_id", dashboard.dashboard_id);
+
+    // Persist visitor session (dashboardId -> chatId)
+    const remainingSec = Math.max(
+      1,
+      Math.floor((new Date(dashboard.expires_at).getTime() - now.getTime()) / 1000),
+    );
+    const session = await useSession<{ chats: Record<string, string> }>({
+      ...getVisitorSessionConfig(),
+      maxAge: remainingSec,
+    });
+    const nextChats = { ...(session.data?.chats ?? {}), [dashboard.dashboard_id]: created.id };
+    await session.update({ chats: nextChats });
+
+    return { dashboardId: dashboard.dashboard_id, chatId: created.id };
+  });
+
+
+// ============================================================================
 // Host dashboard: session-gated server functions
 // ============================================================================
 
