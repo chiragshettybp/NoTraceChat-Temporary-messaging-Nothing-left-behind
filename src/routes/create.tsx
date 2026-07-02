@@ -9,10 +9,8 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
+import { createDashboard } from "@/lib/dashboards.functions";
 
-const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const CHAT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const HOST_DASHBOARD_KEY = "ntc_host_dashboard_id";
 
 const DURATIONS: { label: string; seconds: number }[] = [
