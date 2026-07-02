@@ -562,3 +562,53 @@ export const endDashboard = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+const verifySchema = z.object({
+  dashboardId: z.string().min(1).max(64).optional(),
+});
+
+export const verifyExpiredDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => verifySchema.parse(input ?? {}))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { useSession } = await import("@tanstack/react-start/server");
+    const { getSessionConfig, getVisitorSessionConfig } = await import("./session.server");
+
+    let status: "expired" | "deleted" | "active" = "deleted";
+
+    if (data.dashboardId) {
+      const { data: row } = await supabaseAdmin
+        .from("dashboards")
+        .select("dashboard_id, expires_at, status")
+        .eq("dashboard_id", data.dashboardId)
+        .maybeSingle();
+
+      if (!row) {
+        status = "deleted";
+      } else if (row.status !== "active" || new Date(row.expires_at) <= new Date()) {
+        // Idempotent cleanup: hard-delete the dashboard (cascade removes convos/messages)
+        await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
+        status = "expired";
+      } else {
+        status = "active";
+      }
+    }
+
+    // Clear any related client cookies (idempotent).
+    try {
+      const host = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+      if (!data.dashboardId || host.data?.dashboardId === data.dashboardId) {
+        await host.clear();
+      }
+    } catch {}
+    try {
+      const visitor = await useSession<{ chats: Record<string, string> }>(getVisitorSessionConfig());
+      if (data.dashboardId && visitor.data?.chats?.[data.dashboardId]) {
+        const next = { ...visitor.data.chats };
+        delete next[data.dashboardId];
+        await visitor.update({ chats: next });
+      }
+    } catch {}
+
+    return { status };
+  });
+
