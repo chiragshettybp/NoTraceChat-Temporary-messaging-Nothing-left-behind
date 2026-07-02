@@ -23,6 +23,22 @@ export const Route = createFileRoute("/c/$dashboardId/$chatId")({
 });
 
 type Msg = { id: string; sender: string; body: string; created_at: string };
+
+// Realtime inserts can arrive out of order; sort by (created_at, id) so
+// millisecond collisions resolve deterministically across host + visitor.
+function sortMsgs(list: Msg[]): Msg[] {
+  return [...list].sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+function upsertMsg(prev: Msg[], m: Msg): Msg[] {
+  if (prev.some((x) => x.id === m.id)) {
+    // Replace optimistic placeholder with server row (keeps server created_at).
+    return sortMsgs(prev.map((x) => (x.id === m.id ? m : x)));
+  }
+  return sortMsgs([...prev, m]);
+}
 type Phase =
   | "connecting"
   | "waiting"
