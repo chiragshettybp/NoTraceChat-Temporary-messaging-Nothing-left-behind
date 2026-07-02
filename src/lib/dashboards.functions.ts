@@ -46,6 +46,31 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
   return toB64(bits);
 }
 
+// Server-side broadcast helper. Publishes to a Realtime topic via Supabase's
+// HTTP broadcast API using the service role. Clients subscribe to the same
+// topic name (which is itself the capability token, e.g. dashboard_id / UUID
+// chatId) and receive the payload — no DB SELECT surface required.
+async function broadcast(topic: string, event: string, payload: unknown): Promise<void> {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  try {
+    await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        messages: [{ topic, event, payload, private: false }],
+      }),
+    });
+  } catch {
+    // Fire-and-forget: realtime is best-effort; UI recovers via polling/refresh.
+  }
+}
+
 const ALLOWED_DURATIONS = [
   5 * 60,
   10 * 60,
