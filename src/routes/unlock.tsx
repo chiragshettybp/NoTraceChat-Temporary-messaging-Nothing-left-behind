@@ -38,7 +38,7 @@ function UnlockPage() {
   const idTrimmed = dashboardId.trim();
   const idValid = ID_REGEX.test(idTrimmed);
   const idInvalidShown = dashboardId.length > 0 && !idValid;
-  const pinValid = /^\d{6}$/.test(pin);
+  const pinValid = /^\d{8}$/.test(pin);
   const canSubmit = idValid && pinValid && !submitting;
 
   async function onSubmit(e: React.FormEvent) {
