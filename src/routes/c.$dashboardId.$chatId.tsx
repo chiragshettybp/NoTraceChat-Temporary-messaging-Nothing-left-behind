@@ -261,7 +261,35 @@ function VisitorChatPage() {
   const attemptSend = useCallback(
     async (clientId: string, text: string) => {
       try {
-        await sendWithRetry(sendMsg, { data: { dashboardId, chatId, body: text, clientId } });
+        const { error } = await supabase
+          .from("messages")
+          .upsert(
+            {
+              id: clientId,
+              conversation_id: chatId,
+              dashboard_id: dashboardId,
+              sender: "visitor",
+              body: text,
+            },
+            { onConflict: "id", ignoreDuplicates: true },
+          );
+        if (error) throw error;
+        // Bump conversation activity (best effort)
+        await supabase
+          .from("conversations")
+          .update({ last_activity: new Date().toISOString() })
+          .eq("id", chatId);
+        // Broadcast to host channel so realtime UIs update immediately
+        channelRef.current?.send({
+          type: "broadcast",
+          event: "msg",
+          payload: {
+            id: clientId,
+            sender: "visitor",
+            body: text,
+            created_at: new Date().toISOString(),
+          },
+        });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
           const n = new Set(s);
@@ -269,6 +297,7 @@ function VisitorChatPage() {
           return n;
         });
       } catch (e) {
+        console.error("send message failed", e);
         setFailedIds((s) => new Set(s).add(clientId));
         if (isTerminalSendError(e)) {
           const msg = e instanceof Error ? e.message : "";
@@ -278,7 +307,7 @@ function VisitorChatPage() {
         }
       }
     },
-    [chatId, dashboardId, sendMsg],
+    [chatId, dashboardId],
   );
 
   async function handleSend() {
