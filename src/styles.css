@@ -1,0 +1,1061 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-resume-sidebar: var(--resume-sidebar);
+  --color-resume-ink: var(--resume-ink);
+  --color-resume-muted: var(--resume-muted);
+  --color-resume-rule: var(--resume-rule);
+  --color-resume-accent: var(--resume-accent);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  /* iOS 17 / VisionOS inspired dark cinematic theme */
+  --radius: 1.25rem;
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.985 0.002 250);
+  --card: oklch(0.12 0.004 270);
+  --card-foreground: oklch(0.985 0.002 250);
+  --popover: oklch(0.12 0.004 270);
+  --popover-foreground: oklch(0.985 0.002 250);
+  --primary: oklch(0.88 0.004 250);        /* polished silver */
+  --primary-foreground: oklch(0.16 0.005 270);
+  --secondary: oklch(0.24 0.004 270);
+  --secondary-foreground: oklch(0.97 0.002 250);
+  --muted: oklch(0.22 0.003 270);
+  --muted-foreground: oklch(0.72 0.005 260);
+  --accent: oklch(0.30 0.004 270);
+  --accent-foreground: oklch(0.98 0.002 250);
+  --destructive: oklch(0.62 0.22 25);
+  --destructive-foreground: oklch(0.98 0.003 250);
+  --border: oklch(1 0 0 / 0.14);
+  --input: oklch(1 0 0 / 0.10);
+  --ring: oklch(0.92 0.003 250 / 0.65);
+
+  /* Silver shine gradient — use as: background: var(--silver-shine) */
+  --silver-shine: linear-gradient(135deg,
+    #e9ecef 0%,
+    #ffffff 18%,
+    #c0c4c9 38%,
+    #8a8f96 52%,
+    #c0c4c9 66%,
+    #ffffff 84%,
+    #d6d9dd 100%);
+  --silver-edge: linear-gradient(180deg, #ffffff 0%, #b8bcc2 50%, #6e7278 100%);
+
+  /* ============================================================
+     Apple Liquid Glass — dynamic material tokens
+     One optical language: translucent base + specular top highlight +
+     refractive bottom shade + soft ambient. Every level shares it.
+     ============================================================ */
+  --lg-tint-h: 220;
+  --lg-tint-s: 12%;
+  /* Dense bases — the user perceives a material, not transparency.
+     Background is only faintly sensed through it. */
+  --lg-base-1: hsl(var(--lg-tint-h) var(--lg-tint-s) 18% / 0.55);
+  --lg-base-2: hsl(var(--lg-tint-h) var(--lg-tint-s) 20% / 0.66);
+  --lg-base-3: hsl(var(--lg-tint-h) var(--lg-tint-s) 22% / 0.74);
+  --lg-base-4: hsl(var(--lg-tint-h) var(--lg-tint-s) 24% / 0.82);
+  --lg-shade:  hsl(230 18% 5% / 0.62);
+
+  /* Highlights — restrained specular. Defines surface, never glossy. */
+  --lg-hi-1: rgba(255,255,255,0.05);
+  --lg-hi-2: rgba(255,255,255,0.09);
+  --lg-hi-3: rgba(255,255,255,0.14);
+  --lg-lo-1: rgba(0,0,0,0.18);
+  --lg-lo-2: rgba(0,0,0,0.28);
+
+  /* Edge refraction — almost invisible hairline, never an outline. */
+  --lg-hair: rgba(255,255,255,0.06);
+  --lg-hair-strong: rgba(255,255,255,0.10);
+  --lg-ring: rgba(255,255,255,0.03);
+
+  /* Internal illumination — subtle center-bright falloff, layered on
+     top of the material to break flat opacity. Applied via ::before. */
+  /* Internal illumination — a very restrained top-edge band so the
+     material has a subtle sense of depth without creating a hot spot. */
+  --lg-inner-light: linear-gradient(180deg,
+    rgba(255,255,255,0.05) 0%,
+    rgba(255,255,255,0.015) 22%,
+    rgba(255,255,255,0) 55%);
+
+  /* Ambient shadows — depth only, never carry hierarchy. */
+  --lg-ambient-1: 0 1px 0 rgba(255,255,255,0.03);
+  --lg-ambient-2: 0 4px 16px -12px rgba(0,0,0,0.55);
+  --lg-ambient-3: 0 16px 40px -24px rgba(0,0,0,0.65);
+
+
+  /* Legacy aliases so existing components keep rendering */
+  --glass-1: var(--lg-base-1);
+  --glass-2: var(--lg-base-2);
+  --glass-3: var(--lg-base-3);
+  --glass-border: var(--lg-hair);
+  --glass-highlight: var(--lg-hi-2);
+  --shadow-soft: var(--lg-ambient-2);
+  --shadow-float: var(--lg-ambient-3);
+
+
+  /* Resume palette — preserved (print/ATS must stay light) */
+  --resume-sidebar: oklch(0.22 0.01 260);
+  --resume-ink: oklch(0.18 0.01 260);
+  --resume-muted: oklch(0.42 0.01 260);
+  --resume-rule: oklch(0.78 0.01 260);
+  --resume-accent: oklch(0.28 0.02 260);
+}
+
+/* ============================================================
+   Design System Tokens — single source of truth
+   ============================================================ */
+:root {
+  /* Spacing (4pt grid) */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+
+  /* Radius hierarchy */
+  --ds-radius-xs: 6px;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 14px;
+  --ds-radius-lg: 18px;
+  --ds-radius-xl: 22px;
+  --ds-radius-2xl: 28px;
+  --ds-radius-pill: 999px;
+
+  /* Materials — hierarchical glass */
+  /* Materials — hierarchical Liquid Glass (aliased to --lg-*) */
+  --ds-mat-primary-bg: var(--lg-base-2);
+  --ds-mat-secondary-bg: var(--lg-base-1);
+  --ds-mat-tertiary-bg: var(--lg-base-1);
+  --ds-mat-overlay-bg: var(--lg-shade);
+  --ds-mat-border: var(--lg-hair);
+  --ds-mat-border-strong: var(--lg-hair-strong);
+  --ds-mat-divider: rgba(255,255,255,0.05);
+  --ds-mat-highlight: var(--lg-hi-2);
+
+
+  /* Blur intensity */
+  --ds-blur-sm: 16px;
+  --ds-blur-md: 24px;
+  --ds-blur-lg: 40px;
+  --ds-blur-xl: 60px;
+
+  /* Elevation */
+  --ds-elev-1: 0 1px 2px rgba(0,0,0,0.25);
+  --ds-elev-2: 0 4px 12px -4px rgba(0,0,0,0.35);
+  --ds-elev-3: 0 12px 32px -12px rgba(0,0,0,0.55);
+  --ds-elev-4: 0 24px 60px -20px rgba(0,0,0,0.7);
+
+  /* Icon sizes */
+  --ds-icon-xs: 12px;
+  --ds-icon-sm: 16px;
+  --ds-icon-md: 20px;
+  --ds-icon-lg: 24px;
+  --ds-icon-tile: 28px;
+
+  /* Touch targets */
+  --ds-tap-min: 44px;
+  --ds-row-min: 52px;
+  --ds-control-h: 48px;
+
+  /* Motion — durations & curves */
+  --ds-dur-fast: 140ms;
+  --ds-dur-base: 200ms;
+  --ds-dur-slow: 260ms;
+  --ds-dur-slower: 360ms;
+  --ds-ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
+  --ds-ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-ease-decel: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-accel: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Micro physics engine — one shared model.
+     Touch-down is fast/acknowledging; release is damped/recovering.
+     Compression + luminance shift simulates surface tension without deforming. */
+  --phys-dur-down: 70ms;         /* instant acknowledgment */
+  --phys-dur-up: 340ms;          /* damped recovery */
+  --phys-ease-down: cubic-bezier(0.4, 0, 0.6, 1);   /* accelerate into press */
+  --phys-ease-up: cubic-bezier(0.22, 1, 0.36, 1);   /* decelerate settle, no overshoot */
+  --phys-ease-spring: linear(
+    0, 0.402 7.4%, 0.711 15.3%, 0.898 23%, 0.985 30.8%,
+    1.02 38.7%, 1.024 47%, 1.01 60.3%, 1 100%
+  ); /* subtle 2% settle for sheets/menus */
+  --phys-compress: 0.975;        /* buttons/tiles */
+  --phys-compress-lg: 0.985;     /* large surfaces (cards, rows) */
+  --phys-tension: 0.92;          /* luminance under press */
+
+  /* Z-index layers */
+  --ds-z-nav: 30;
+  --ds-z-tabbar: 40;
+  --ds-z-overlay: 50;
+  --ds-z-modal: 60;
+  --ds-z-toast: 70;
+
+  /* iOS system colors — semantic tints used for row icons, badges, indicators.
+     Values match Apple HIG dark-mode systemColors. */
+  --ios-red: #ff453a;
+  --ios-orange: #ff9f0a;
+  --ios-yellow: #ffd60a;
+  --ios-green: #32d74b;
+  --ios-mint: #63e6e2;
+  --ios-teal: #40c8e0;
+  --ios-cyan: #64d2ff;
+  --ios-blue: #0a84ff;
+  --ios-indigo: #5e5ce6;
+  --ios-purple: #bf5af2;
+  --ios-pink: #ff375f;
+  --ios-brown: #ac8e68;
+  --ios-gray: #8e8e93;
+}
+
+/* iOS tint utility — colored square with subtle inner highlight (icon tiles) */
+@utility tint-red     { background: var(--ios-red);    }
+@utility tint-orange  { background: var(--ios-orange); }
+@utility tint-yellow  { background: var(--ios-yellow); color: #111; }
+@utility tint-green   { background: var(--ios-green);  }
+@utility tint-teal    { background: var(--ios-teal);   }
+@utility tint-cyan    { background: var(--ios-cyan);   }
+@utility tint-blue    { background: var(--ios-blue);   }
+@utility tint-indigo  { background: var(--ios-indigo); }
+@utility tint-purple  { background: var(--ios-purple); }
+@utility tint-pink    { background: var(--ios-pink);   }
+@utility tint-gray    { background: var(--ios-gray);   }
+
+/* 44pt hit-slop wrapper for compact controls */
+@utility hit-44 {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 50% 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+
+
+
+
+@layer base {
+  * { border-color: var(--color-border); }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    touch-action: manipulation;
+    letter-spacing: -0.011em;
+    /* Pure black cinematic background with subtle glass-friendly glows */
+    background-color: #000000;
+    background-image:
+      radial-gradient(1200px 800px at 15% -10%, rgba(220,225,232,0.10), transparent 60%),
+      radial-gradient(1000px 700px at 110% 10%, rgba(200,205,212,0.08), transparent 60%),
+      radial-gradient(900px 700px at 50% 120%, rgba(240,242,245,0.06), transparent 60%),
+      linear-gradient(180deg, #000000 0%, #000000 100%);
+    background-attachment: fixed;
+    min-height: 100dvh;
+  }
+  h1, h2, h3, h4 { letter-spacing: -0.022em; font-weight: 600; }
+  input, select, textarea { font-size: 16px; }
+  @media (min-width: 640px) {
+    input, select, textarea { font-size: 0.875rem; }
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
+}
+
+
+/* ============================================================
+   Apple Human Interface — iOS 17 Semantic Typography
+   Font stacks: SF Pro Display for ≥20px, SF Pro Text below.
+   ============================================================ */
+:root {
+  --font-ios-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ios-text: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+@utility ios-large-title {
+  font-family: var(--font-ios-display);
+  font-size: 34px; line-height: 41px; letter-spacing: -0.022em; font-weight: 700;
+}
+@utility ios-title-1 {
+  font-family: var(--font-ios-display);
+  font-size: 28px; line-height: 34px; letter-spacing: -0.02em; font-weight: 600;
+}
+@utility ios-title-2 {
+  font-family: var(--font-ios-display);
+  font-size: 22px; line-height: 28px; letter-spacing: -0.017em; font-weight: 600;
+}
+@utility ios-title-3 {
+  font-family: var(--font-ios-display);
+  font-size: 20px; line-height: 25px; letter-spacing: -0.013em; font-weight: 600;
+}
+@utility ios-headline {
+  font-family: var(--font-ios-text);
+  font-size: 17px; line-height: 22px; letter-spacing: -0.012em; font-weight: 600;
+}
+@utility ios-body {
+  font-family: var(--font-ios-text);
+  font-size: 17px; line-height: 22px; letter-spacing: -0.012em; font-weight: 400;
+}
+@utility ios-callout {
+  font-family: var(--font-ios-text);
+  font-size: 16px; line-height: 21px; letter-spacing: -0.007em; font-weight: 400;
+}
+@utility ios-subhead {
+  font-family: var(--font-ios-text);
+  font-size: 15px; line-height: 20px; letter-spacing: -0.004em; font-weight: 400;
+}
+@utility ios-footnote {
+  font-family: var(--font-ios-text);
+  font-size: 13px; line-height: 18px; letter-spacing: -0.001em; font-weight: 400;
+}
+@utility ios-caption-1 {
+  font-family: var(--font-ios-text);
+  font-size: 12px; line-height: 16px; letter-spacing: 0em; font-weight: 400;
+}
+@utility ios-caption-2 {
+  font-family: var(--font-ios-text);
+  font-size: 11px; line-height: 13px; letter-spacing: 0.006em; font-weight: 400;
+}
+@utility ios-nav-title {
+  font-family: var(--font-ios-text);
+  font-size: 17px; line-height: 22px; letter-spacing: -0.012em; font-weight: 600;
+}
+@utility ios-tab-label {
+  font-family: var(--font-ios-text);
+  font-size: 10px; line-height: 12px; letter-spacing: -0.002em; font-weight: 500;
+}
+@utility ios-group-label {
+  font-family: var(--font-ios-text);
+  font-size: 13px; line-height: 18px; letter-spacing: 0.02em; font-weight: 400;
+  text-transform: uppercase;
+}
+@utility ios-eyebrow {
+  font-family: var(--font-ios-text);
+  font-size: 11px; line-height: 14px; letter-spacing: 0.06em; font-weight: 600;
+  text-transform: uppercase;
+}
+@utility ios-button-label {
+  font-family: var(--font-ios-text);
+  font-size: 17px; line-height: 22px; letter-spacing: -0.012em; font-weight: 600;
+}
+@utility ios-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+
+/* Mobile-first layout utilities */
+@utility safe-top { padding-top: env(safe-area-inset-top); }
+@utility safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+@utility safe-x {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+@utility min-h-dvh { min-height: 100dvh; }
+@utility h-dvh { height: 100dvh; }
+@utility tap-target { min-height: 44px; min-width: 44px; }
+
+
+/* Native-feel motion primitives */
+@utility transition-native {
+  transition: transform var(--phys-dur-up) var(--phys-ease-up),
+              opacity var(--ds-dur-base) var(--ds-ease-standard),
+              background-color 160ms ease-out,
+              border-color 160ms ease-out,
+              color 160ms ease-out,
+              filter var(--phys-dur-up) var(--phys-ease-up),
+              box-shadow var(--ds-dur-base) var(--ds-ease-standard);
+}
+
+/* Unified press physics — asymmetric down/up, subtle compression + material tension.
+   Interruptible: releasing mid-press hands off velocity to the recovery curve. */
+@utility press-scale {
+  transform: translateZ(0);
+  transition: transform var(--phys-dur-up) var(--phys-ease-up),
+              filter var(--phys-dur-up) var(--phys-ease-up);
+  will-change: transform;
+  &:active {
+    transform: scale(var(--phys-compress));
+    filter: brightness(var(--phys-tension));
+    transition-duration: var(--phys-dur-down), var(--phys-dur-down);
+    transition-timing-function: var(--phys-ease-down), var(--phys-ease-down);
+  }
+}
+
+/* Larger surfaces settle with more mass */
+@utility press-surface {
+  transform: translateZ(0);
+  transition: transform var(--phys-dur-up) var(--phys-ease-up),
+              filter var(--phys-dur-up) var(--phys-ease-up);
+  will-change: transform;
+  &:active {
+    transform: scale(var(--phys-compress-lg));
+    filter: brightness(0.96);
+    transition-duration: var(--phys-dur-down), var(--phys-dur-down);
+    transition-timing-function: var(--phys-ease-down), var(--phys-ease-down);
+  }
+}
+
+/* ============================================================
+   Liquid Glass — material utilities
+   Every level uses the same optical formula:
+     1. translucent base with subtle vertical falloff (lit top → cool bottom)
+     2. inset top hairline = specular highlight
+     3. inset bottom hairline = refractive shade
+     4. outer 1px hair = edge refraction ring
+     5. ambient soft shadow for depth (never harsh)
+   Blur, saturation and density scale with hierarchy.
+   ============================================================ */
+@utility lg-material {
+  position: relative;
+  background: var(--lg-base-3);
+  backdrop-filter: blur(var(--ds-blur-lg)) saturate(160%) brightness(1.04);
+  border: 1px solid var(--lg-hair);
+  border-radius: var(--ds-radius-xl);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-2),
+    inset 0 -1px 0 0 var(--lg-lo-1),
+    inset 0 0 0 1px var(--lg-ring),
+    var(--lg-ambient-2);
+  isolation: isolate;
+}
+/* Internal illumination — a soft center-bright falloff sits above the
+   material so surfaces never read as flat opacity. Kept nearly invisible. */
+@utility lg-lit {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--lg-inner-light);
+    pointer-events: none;
+    z-index: 0;
+  }
+  & > * { position: relative; z-index: 1; }
+}
+@utility lg-thin {
+  @apply lg-lit;
+  background: var(--lg-base-2);
+  backdrop-filter: blur(var(--ds-blur-md)) saturate(150%);
+  border: 1px solid var(--lg-hair);
+  border-radius: var(--ds-radius-lg);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-1),
+    inset 0 -1px 0 0 var(--lg-lo-1);
+}
+@utility lg-regular {
+  @apply lg-lit;
+  background: var(--lg-base-3);
+  backdrop-filter: blur(var(--ds-blur-lg)) saturate(160%) brightness(1.03);
+  border: 1px solid var(--lg-hair);
+  border-radius: var(--ds-radius-xl);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-2),
+    inset 0 -1px 0 0 var(--lg-lo-1),
+    var(--lg-ambient-2);
+}
+@utility lg-thick {
+  @apply lg-lit;
+  background: var(--lg-base-4);
+  backdrop-filter: blur(var(--ds-blur-xl)) saturate(170%) brightness(1.03);
+  border: 1px solid var(--lg-hair-strong);
+  border-radius: var(--ds-radius-2xl);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-3),
+    inset 0 -1px 0 0 var(--lg-lo-2),
+    var(--lg-ambient-3);
+}
+@utility lg-nav {
+  /* Continuous navigation surface — adapts to scroll via [data-elevated].
+     At rest: fully transparent, no edge. Elevated: material fades in. */
+  background: hsl(var(--lg-tint-h) var(--lg-tint-s) 6% / 0);
+  backdrop-filter: blur(0px) saturate(100%);
+  border-bottom: 1px solid transparent;
+  box-shadow: none;
+  transition:
+    background-color var(--ds-dur-slow) var(--ds-ease-standard),
+    backdrop-filter var(--ds-dur-slow) var(--ds-ease-standard),
+    border-color var(--ds-dur-slow) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-slow) var(--ds-ease-standard);
+  &[data-elevated="true"] {
+    background: hsl(var(--lg-tint-h) var(--lg-tint-s) 10% / 0.72);
+    backdrop-filter: blur(var(--ds-blur-xl)) saturate(180%);
+    border-bottom-color: var(--lg-hair);
+    box-shadow:
+      inset 0 1px 0 0 var(--lg-hi-1),
+      inset 0 -1px 0 0 var(--lg-lo-1);
+  }
+}
+
+@utility lg-dock {
+  @apply lg-lit;
+  background: var(--lg-base-4);
+  backdrop-filter: blur(var(--ds-blur-xl)) saturate(180%) brightness(1.02);
+  border: 1px solid var(--lg-hair-strong);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-3),
+    inset 0 -1px 0 0 var(--lg-lo-2),
+    var(--lg-ambient-3);
+}
+@utility lg-hud {
+  @apply lg-lit;
+  background: var(--lg-base-4);
+  backdrop-filter: blur(var(--ds-blur-xl)) saturate(180%) brightness(1.03);
+  border: 1px solid var(--lg-hair-strong);
+  border-radius: var(--ds-radius-lg);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-2),
+    inset 0 -1px 0 0 var(--lg-lo-1),
+    var(--lg-ambient-3);
+}
+
+/* Legacy names kept — now map to Liquid Glass hierarchy */
+@utility glass         { @apply lg-regular; }
+@utility glass-strong  { @apply lg-thick; }
+@utility glass-subtle  { @apply lg-thin; }
+@utility glass-dock    { @apply lg-dock; }
+@utility pill          { border-radius: 999px; }
+
+/* Merge adjacent glass surfaces into one continuous material.
+   Wrap a group with .lg-continuous to strip inner separators. */
+@utility lg-continuous {
+  & > * + * { border-top-color: var(--lg-hair) !important; }
+  & > * { box-shadow: none !important; }
+}
+
+@utility ios-spring {
+  transition: transform var(--ds-dur-slow) var(--ds-ease-standard),
+              opacity var(--ds-dur-base) var(--ds-ease-standard),
+              box-shadow var(--ds-dur-slow) var(--ds-ease-standard);
+  &:active { transform: scale(0.985); opacity: 0.9; }
+}
+
+
+/* ============================================================
+   DS component utilities — consumed by every reusable surface
+   ============================================================ */
+@utility ds-surface {
+  background: linear-gradient(180deg, var(--lg-base-2), var(--lg-base-1));
+  border: 1px solid var(--lg-hair);
+  border-radius: var(--ds-radius-xl);
+  backdrop-filter: blur(var(--ds-blur-lg)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--ds-blur-lg)) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-2),
+    inset 0 -1px 0 0 var(--lg-lo-1),
+    var(--lg-ambient-2);
+}
+@utility ds-surface-strong {
+  background: linear-gradient(180deg, var(--lg-base-3), var(--lg-base-2));
+  border: 1px solid var(--lg-hair-strong);
+  border-radius: var(--ds-radius-2xl);
+  backdrop-filter: blur(var(--ds-blur-xl)) saturate(190%);
+  -webkit-backdrop-filter: blur(var(--ds-blur-xl)) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-3),
+    inset 0 -1px 0 0 var(--lg-lo-2),
+    var(--lg-ambient-3);
+}
+
+@utility ds-divider {
+  border-color: var(--ds-mat-divider) !important;
+}
+@utility ds-tile {
+  display: grid;
+  place-items: center;
+  width: var(--ds-icon-tile);
+  height: var(--ds-icon-tile);
+  border-radius: 7px;
+  flex-shrink: 0;
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -1px 0 rgba(0,0,0,0.18),
+    0 1px 2px rgba(0,0,0,0.28);
+}
+
+@utility ds-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-row-min);
+  padding-left: var(--ds-space-4);
+  padding-right: var(--ds-space-4);
+}
+@utility ds-control {
+  height: var(--ds-control-h);
+  border-radius: var(--ds-radius-xl);
+}
+
+
+
+
+/* Map shadcn-style surfaces to Liquid Glass. Each surface uses the same
+   optical formula so navigation, sheets, popovers, and menus feel like one
+   material system with graduated density. */
+[data-slot="card"],
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"],
+[data-slot="dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="hover-card-content"],
+[data-slot="menubar-content"],
+[data-slot="context-menu-content"],
+[data-slot="navigation-menu-content"],
+[data-slot="navigation-menu-viewport"],
+[data-slot="tooltip-content"],
+[data-slot="command-dialog"],
+[data-slot="drawer-content"],
+[data-slot="alert-dialog-content"] {
+  background: linear-gradient(180deg, var(--lg-base-3), var(--lg-base-2)) !important;
+  backdrop-filter: blur(var(--ds-blur-lg)) saturate(190%);
+  -webkit-backdrop-filter: blur(var(--ds-blur-lg)) saturate(190%);
+  border: 1px solid var(--lg-hair) !important;
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-hi-2),
+    inset 0 -1px 0 0 var(--lg-lo-1),
+    var(--lg-ambient-3) !important;
+  border-radius: var(--ds-radius-xl) !important;
+  color: var(--color-foreground);
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  contain: paint;
+}
+/* Menus, popovers, context menus — denser HUD material */
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="context-menu-content"],
+[data-slot="hover-card-content"],
+[data-slot="menubar-content"],
+[data-slot="tooltip-content"] {
+  background: linear-gradient(180deg, var(--lg-base-4), var(--lg-base-3)) !important;
+  backdrop-filter: blur(var(--ds-blur-xl)) saturate(200%);
+  -webkit-backdrop-filter: blur(var(--ds-blur-xl)) saturate(200%);
+  border-radius: var(--ds-radius-lg) !important;
+}
+
+
+/* Polished silver metallic for primary surfaces (buttons, badges, links) */
+@keyframes silver-shimmer {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes silver-sweep {
+  0%   { transform: translateX(-120%) skewX(-20deg); }
+  60%  { transform: translateX(220%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+.bg-primary,
+[data-slot="button"].bg-primary,
+button.bg-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    #e9ecef 0%, #ffffff 18%, #c0c4c9 38%, #8a8f96 52%,
+    #c0c4c9 66%, #ffffff 84%, #d6d9dd 100%) !important;
+  background-size: 200% 200% !important;
+  color: #0a0a0a !important;
+  border: 1px solid rgba(255,255,255,0.55);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255,255,255,0.9),
+    inset 0 -1px 0 0 rgba(0,0,0,0.25),
+    0 6px 18px -8px rgba(0,0,0,0.7);
+  text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+  animation: silver-shimmer 6s linear infinite;
+}
+
+
+
+.text-primary { color: #e6e9ed !important; }
+.border-primary { border-color: #c0c4c9 !important; }
+.ring-primary { --tw-ring-color: rgba(220,224,230,0.6) !important; }
+
+
+
+/* Tabs, nav rails, and segmented controls inherit subtle glass */
+[data-slot="tabs-list"],
+[data-slot="menubar"],
+[data-slot="navigation-menu-list"],
+nav[data-glass],
+[data-slot="toggle-group"] {
+  background: var(--glass-1);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 0 var(--glass-highlight);
+}
+[data-slot="tabs-trigger"][data-state="active"],
+[data-slot="toggle-group-item"][data-state="on"] {
+  background: linear-gradient(180deg, var(--glass-3), var(--glass-2));
+  box-shadow: inset 0 1px 0 0 var(--glass-highlight), 0 4px 16px -6px rgba(0,0,0,0.5);
+  border-radius: 999px;
+}
+
+/* Panel entrance — calm, decisive, no overshoot (Apple standard-out curve) */
+@keyframes ios-panel-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ios-panel-out {
+  to { opacity: 0; transform: translateY(4px) scale(0.99); }
+}
+[data-slot="dialog-content"][data-state="open"],
+[data-slot="sheet-content"][data-state="open"],
+[data-slot="drawer-content"][data-state="open"],
+[data-slot="popover-content"][data-state="open"],
+[data-slot="dropdown-menu-content"][data-state="open"],
+[data-slot="alert-dialog-content"][data-state="open"] {
+  animation: ios-panel-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-slot="dialog-content"][data-state="closed"],
+[data-slot="sheet-content"][data-state="closed"],
+[data-slot="drawer-content"][data-state="closed"],
+[data-slot="popover-content"][data-state="closed"],
+[data-slot="dropdown-menu-content"][data-state="closed"],
+[data-slot="alert-dialog-content"][data-state="closed"] {
+  animation: ios-panel-out 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+
+/* Performance: reduce blur cost on mid-range / coarse-pointer devices */
+@media (prefers-reduced-transparency: reduce) {
+  [data-slot="card"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"],
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="tabs-list"] {
+    backdrop-filter: none !important;
+    background: rgba(22,22,28,0.94) !important;
+  }
+  body::before { display: none; }
+}
+@media (pointer: coarse) and (max-width: 768px) {
+  [data-slot="card"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"],
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"] {
+    backdrop-filter: blur(22px) saturate(160%);
+  }
+}
+
+/* Unified tactile press — every interactive element obeys the same physics.
+   Touch-down: fast, accelerating, subtle compression + luminance dip (surface tension).
+   Release: damped, decelerating, no overshoot. Interruptible mid-gesture. */
+button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], summary, label[for] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--phys-dur-up) var(--phys-ease-up),
+    filter var(--phys-dur-up) var(--phys-ease-up),
+    background-color var(--ds-dur-base) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-base) var(--ds-ease-standard),
+    opacity var(--ds-dur-base) var(--ds-ease-standard);
+  will-change: transform;
+}
+button:active, [role="button"]:active, [role="tab"]:active, [role="menuitem"]:active, summary:active {
+  transform: scale(var(--phys-compress));
+  filter: brightness(var(--phys-tension));
+  transition-duration: var(--phys-dur-down), var(--phys-dur-down), var(--phys-dur-down), var(--phys-dur-down), var(--phys-dur-down);
+  transition-timing-function: var(--phys-ease-down);
+}
+/* Larger surfaces (list rows, cards acting as controls) compress less — more mass. */
+[data-slot="card"]:active, .ds-row:active, .ds-tile:active {
+  transform: scale(var(--phys-compress-lg));
+  filter: brightness(0.96);
+  transition-duration: var(--phys-dur-down), var(--phys-dur-down);
+  transition-timing-function: var(--phys-ease-down);
+}
+
+/* Native iOS-style scrollbars (thin, translucent) */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); background-clip: padding-box; border: 2px solid transparent; }
+
+/* Ambient aurora — slow, infinite drift behind all content */
+@keyframes ambient-aurora {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(2%, -1.5%, 0) scale(1.05); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -10%;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(600px 400px at 20% 20%, rgba(230,234,240,0.08), transparent 60%),
+    radial-gradient(500px 380px at 80% 70%, rgba(190,195,202,0.08), transparent 60%);
+  animation: ambient-aurora 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+
+/* Calm tab-content entrance — settle rather than fade */
+@keyframes ios-tab-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.995); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@utility ios-tab-enter {
+  animation: ios-tab-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+/* Scroll physics — momentum, subpixel smoothing, contained overscroll with subtle
+   elastic resistance at boundaries. Vertical pan preferred; horizontal reserved for gestures. */
+html, body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+* { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+[data-scroll], .overflow-y-auto, .overflow-auto, main {
+  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+  scroll-snap-type: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   Context-Aware UI Engine — ambient adaptation
+   Reads `data-ui-*` attributes published by src/lib/ui-context.tsx.
+   Every rule is subtle by design; adaptation should never announce itself.
+   ============================================================ */
+
+/* Interaction: scrolling → recede navigation prominence. */
+[data-ui-interaction="scrolling"] .lg-nav { filter: saturate(0.94); }
+
+/* Interaction: typing / searching → quiet everything not on-task. */
+[data-ui-interaction="typing"] [data-ui-emphasis="secondary"],
+[data-ui-interaction="searching"] [data-ui-emphasis="secondary"] {
+  opacity: 0.72;
+}
+[data-ui-interaction="typing"] [data-ui-emphasis="tertiary"],
+[data-ui-interaction="searching"] [data-ui-emphasis="tertiary"] {
+  opacity: 0.55;
+}
+[data-ui-interaction="typing"] .lg-nav,
+[data-ui-interaction="searching"] .lg-nav {
+  opacity: 0.9;
+}
+
+/* Hierarchy — nested surfaces recede one step so groups don't compete. */
+[data-ui-surface="nested"] .ds-surface { background: color-mix(in oklab, var(--lg-base-color) 82%, transparent); }
+[data-ui-emphasis="tertiary"] .ios-footnote,
+[data-ui-emphasis="tertiary"] .ios-caption-1 { color: color-mix(in oklab, currentColor 70%, transparent); }
+
+/* Density — compact scopes tighten row height and side padding. */
+[data-ui-density="compact"] .ds-row { min-height: 44px; padding-block: 6px; }
+
+/* Device — pointer environments get restrained hover affordance;
+   touch environments never show hover states (they're phantom on tap). */
+@media (hover: hover) and (pointer: fine) {
+  [data-ui-device="pointer"] button:hover:not(:disabled),
+  [data-ui-device="pointer"] [role="button"]:hover {
+    filter: brightness(1.04);
+  }
+}
+[data-ui-device="touch"] *:hover { filter: none !important; }
+
+/* Accessibility — reduced transparency swaps glass for opaque material. */
+[data-ui-reduced-transparency] .lg-thin,
+[data-ui-reduced-transparency] .lg-regular,
+[data-ui-reduced-transparency] .lg-thick,
+[data-ui-reduced-transparency] .lg-nav,
+[data-ui-reduced-transparency] .ds-surface {
+  backdrop-filter: none !important;
+  background: rgba(22,22,28,0.96) !important;
+}
+[data-ui-high-contrast] .ds-surface,
+[data-ui-high-contrast] .lg-regular,
+[data-ui-high-contrast] .lg-thick {
+  border-color: rgba(255,255,255,0.28) !important;
+}
+
+/* A4 page sizing for the resume preview & print */
+.resume-page {
+  width: 210mm;
+  min-height: 297mm;
+  background: white;
+  color: var(--resume-ink);
+  font-family: var(--font-sans);
+}
+
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  #resume-page, #resume-page * { visibility: visible !important; }
+  #resume-page {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    width: 210mm !important;
+    min-height: 297mm !important;
+  }
+}
+
+/* ============================================================
+   Silver metallic confetti blast (radio/checkbox -> completed)
+   ============================================================ */
+@keyframes silver-blast-fly {
+  0% {
+    transform: translate(-50%, -50%) rotate(var(--r0)) scale(0.2);
+    opacity: 0;
+  }
+  10% { opacity: 1; }
+  100% {
+    transform:
+      translate(calc(-50% + var(--dx)), calc(-50% + var(--dy)))
+      rotate(var(--r1))
+      scale(1);
+    opacity: 0;
+  }
+}
+@keyframes silver-blast-ring {
+  0%   { transform: translate(-50%, -50%) scale(0.2); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+}
+@keyframes silver-blast-flash {
+  0%   { opacity: 0.0; transform: translate(-50%, -50%) scale(0.4); }
+  30%  { opacity: 0.9; transform: translate(-50%, -50%) scale(1.2); }
+  100% { opacity: 0;   transform: translate(-50%, -50%) scale(1.8); }
+}
+.silver-blast {
+  position: absolute;
+  left: 0; top: 50%;
+  width: 1.25rem; height: 1.25rem;
+  pointer-events: none;
+  z-index: 30;
+}
+.silver-blast .sb-flash {
+  position: absolute; left: 50%; top: 50%;
+  width: 36px; height: 36px; border-radius: 999px;
+  background: radial-gradient(circle, #ffffff 0%, rgba(220,225,232,0.6) 40%, transparent 70%);
+  filter: blur(2px);
+  animation: silver-blast-flash 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.silver-blast .sb-ring {
+  position: absolute; left: 50%; top: 50%;
+  width: 26px; height: 26px; border-radius: 999px;
+  border: 1.5px solid rgba(230,234,240,0.85);
+  box-shadow: 0 0 14px rgba(230,234,240,0.6);
+  animation: silver-blast-ring 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.silver-blast .sb-piece {
+  position: absolute; left: 50%; top: 50%;
+  width: 8px; height: 3px; border-radius: 1px;
+  background: linear-gradient(135deg, #ffffff 0%, #e9ecef 25%, #c0c4c9 55%, #8a8f96 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.9),
+    inset 0 -1px 0 rgba(0,0,0,0.3),
+    0 0 6px rgba(220,225,232,0.5);
+  animation: silver-blast-fly 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .silver-blast { display: none; }
+}
+
+/* Accessibility utilities */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -40px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font: 500 14px/1 var(--font-sf-text, system-ui);
+  transition: top 140ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.skip-link:focus-visible {
+  top: 8px;
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+/* Respect reduced motion globally — override any duration/animation not already scoped. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
