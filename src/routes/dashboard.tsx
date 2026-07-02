@@ -166,13 +166,84 @@ function DashboardPage() {
         router.navigate({ to: "/expired" });
       })
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") setRtStatus("online");
-        else if (status === "CLOSED" || status === "CHANNEL_ERROR") setRtStatus("offline");
+        if (status === "SUBSCRIBED") {
+          setRtStatus((prev) => {
+            if (prev !== "online" && dashboardId) {
+              // Backfill anything missed while disconnected.
+              listConvos({ data: { dashboardId } })
+                .then((r) => setConversations((r.conversations as Convo[]) ?? []))
+                .catch(() => {});
+            }
+            return "online";
+          });
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setRtStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
+        } else if (status === "CLOSED") {
+          setRtStatus((c) => (c === "offline" ? c : "reconnecting"));
+        }
       });
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [meta, dashboardId, router]);
+  }, [meta, dashboardId, router, listConvos]);
+
+  // navigator online/offline
+  useEffect(() => {
+    const on = () => setRtStatus((c) => (c === "offline" ? "reconnecting" : c));
+    const off = () => setRtStatus("offline");
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  // Per-selected chat channel: presence + typing + read receipt echo.
+  useEffect(() => {
+    if (!selectedId) {
+      setVisitorOnline(false);
+      setVisitorTyping(false);
+      chatChannelRef.current = null;
+      return;
+    }
+    const channel = supabase.channel(`chat:${selectedId}`, {
+      config: { presence: { key: "host" } },
+    });
+    chatChannelRef.current = channel;
+
+    const applyPresence = () => {
+      const state = channel.presenceState() as Record<string, Array<{ role?: string }>>;
+      const anyVisitor = Object.values(state).flat().some((p) => p?.role === "visitor");
+      setVisitorOnline(anyVisitor);
+    };
+
+    channel
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const p = payload as { role?: string; state?: "start" | "stop" };
+        if (p?.role !== "visitor") return;
+        if (p.state === "stop") {
+          setVisitorTyping(false);
+          if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+          return;
+        }
+        setVisitorTyping(true);
+        if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+        visitorTypingTimer.current = setTimeout(() => setVisitorTyping(false), 4000);
+      })
+      .on("presence", { event: "sync" }, applyPresence)
+      .on("presence", { event: "join" }, applyPresence)
+      .on("presence", { event: "leave" }, applyPresence)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void channel.track({ role: "host", at: Date.now() });
+      });
+
+    return () => {
+      if (visitorTypingTimer.current) clearTimeout(visitorTypingTimer.current);
+      chatChannelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [selectedId]);
 
   // Load messages when selection changes (session-gated server fn)
   useEffect(() => {
