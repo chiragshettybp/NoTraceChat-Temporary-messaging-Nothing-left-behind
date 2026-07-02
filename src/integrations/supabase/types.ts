@@ -14,77 +14,7 @@ export type Database = {
   }
   public: {
     Tables: {
-      resumes: {
-        Row: {
-          ai_version: string | null
-          ats_score: number | null
-          company: string | null
-          created_at: string
-          data: Json
-          id: string
-          is_ai_generated: boolean
-          job_description: string | null
-          keyword_match: number | null
-          optimization_mode: string | null
-          optimization_summary: Json
-          resume_version: number
-          role: string | null
-          source_resume_id: string | null
-          status: string
-          title: string
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          ai_version?: string | null
-          ats_score?: number | null
-          company?: string | null
-          created_at?: string
-          data?: Json
-          id?: string
-          is_ai_generated?: boolean
-          job_description?: string | null
-          keyword_match?: number | null
-          optimization_mode?: string | null
-          optimization_summary?: Json
-          resume_version?: number
-          role?: string | null
-          source_resume_id?: string | null
-          status?: string
-          title?: string
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          ai_version?: string | null
-          ats_score?: number | null
-          company?: string | null
-          created_at?: string
-          data?: Json
-          id?: string
-          is_ai_generated?: boolean
-          job_description?: string | null
-          keyword_match?: number | null
-          optimization_mode?: string | null
-          optimization_summary?: Json
-          resume_version?: number
-          role?: string | null
-          source_resume_id?: string | null
-          status?: string
-          title?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "resumes_source_resume_id_fkey"
-            columns: ["source_resume_id"]
-            isOneToOne: false
-            referencedRelation: "resumes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
+      [_ in never]: never
     }
     Views: {
       [_ in never]: never
