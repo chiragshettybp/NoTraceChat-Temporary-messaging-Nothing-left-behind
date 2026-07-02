@@ -2082,3 +2082,147 @@ export const adminUpdateSystemSettings = createServerFn({ method: "POST" })
     });
     return { ok: true as const, row };
   });
+
+// ============ Phase J: Security, Realtime, Logs & Profile ==========
+
+export const adminListSecurityEvents = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(120).optional().default(""),
+        status: z.enum(["all", "open", "reviewed", "dismissed"]).optional().default("all"),
+        severity: z.enum(["all", "info", "warning", "critical"]).optional().default("all"),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+    let query = supabaseAdmin.from("security_events").select("*", { count: "exact" });
+    if (data.q) query = query.or(`kind.ilike.%${data.q}%,message.ilike.%${data.q}%,ip.ilike.%${data.q}%,dashboard_id.ilike.%${data.q}%`);
+    if (data.status !== "all") query = query.eq("status", data.status);
+    if (data.severity !== "all") query = query.eq("severity", data.severity);
+    const { data: rows, count, error } = await query.order("created_at", { ascending: false }).range(from, to);
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
+  });
+
+export const adminReviewSecurityEvent = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().uuid(), status: z.enum(["reviewed", "dismissed", "open"]) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: before } = await supabaseAdmin.from("security_events").select("*").eq("id", data.id).maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+    const reviewed = data.status === "open" ? { reviewed_by: null, reviewed_at: null } : { reviewed_by: admin.adminId, reviewed_at: new Date().toISOString() };
+    const { data: row, error } = await supabaseAdmin
+      .from("security_events")
+      .update({ status: data.status, ...reviewed })
+      .eq("id", data.id)
+      .select("*")
+      .single();
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+    await audit("security_event.review", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "security_event",
+      targetId: data.id,
+      before,
+      after: row,
+    });
+    return { ok: true as const, row };
+  });
+
+export const adminRealtimeOverview = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+  const fifteenMinutesAgo = new Date(Date.now() - 15 * 60_000).toISOString();
+  const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+  const [dashActive, chatsActive, chatsRecent, messagesRecent, uploadsRecent, securityOpen, bucket] = await Promise.all([
+    supabaseAdmin.from("dashboards").select("*", { count: "exact", head: true }).eq("status", "active"),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("status", "active"),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("status", "active").gte("last_activity", fifteenMinutesAgo),
+    supabaseAdmin.from("messages").select("*", { count: "exact", head: true }).gte("created_at", fiveMinutesAgo),
+    supabaseAdmin.from("messages").select("*", { count: "exact", head: true }).gte("created_at", hourAgo).not("attachment_path", "is", null),
+    supabaseAdmin.from("security_events").select("*", { count: "exact", head: true }).eq("status", "open"),
+    supabaseAdmin.storage.getBucket(STORAGE_BUCKET),
+  ]);
+  const checks = [
+    { key: "database", label: "Database change feed source", ok: !dashActive.error && !chatsActive.error && !messagesRecent.error, detail: "Core realtime tables are queryable" },
+    { key: "active_chats", label: "Active chat presence", ok: (chatsActive.count ?? 0) >= 0, detail: `${chatsRecent.count ?? 0} chat(s) active in the last 15 minutes` },
+    { key: "private_storage", label: "Private attachment bucket", ok: bucket.data?.public === false, detail: bucket.data ? (bucket.data.public ? "Bucket is public" : "Bucket is private") : "Bucket not found" },
+    { key: "security_queue", label: "Security event queue", ok: (securityOpen.count ?? 0) === 0, detail: `${securityOpen.count ?? 0} open event(s)` },
+  ];
+  return {
+    ok: true as const,
+    generatedAt: new Date().toISOString(),
+    status: checks.every((c) => c.ok) ? "healthy" : "review",
+    checks,
+    metrics: {
+      activeDashboards: dashActive.count ?? 0,
+      activeConversations: chatsActive.count ?? 0,
+      activeRecently: chatsRecent.count ?? 0,
+      messagesLast5Min: messagesRecent.count ?? 0,
+      uploadsLastHour: uploadsRecent.count ?? 0,
+      openSecurityEvents: securityOpen.count ?? 0,
+    },
+  };
+});
+
+export const adminProfile = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("admin_users")
+    .select("id, email, role, failed_attempts, locked_until, last_login_at, last_login_ip, created_at, updated_at")
+    .eq("id", admin.adminId)
+    .maybeSingle();
+  if (error) return { ok: false as const, error: "QUERY_FAILED" };
+  if (!data) return { ok: false as const, error: "NOT_FOUND" };
+  return { ok: true as const, profile: data };
+});
+
+export const adminChangePin = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ currentPin: z.string().regex(PIN_RE), newPin: z.string().regex(PIN_RE) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (data.currentPin === data.newPin) return { ok: false as const, error: "PIN_UNCHANGED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { verifyAdminPin, hashAdminPin } = await import("./admin.server");
+    const { data: row } = await supabaseAdmin
+      .from("admin_users")
+      .select("id, email, pin_hash, pin_salt, pin_algo")
+      .eq("id", admin.adminId)
+      .maybeSingle();
+    if (!row) return { ok: false as const, error: "NOT_FOUND" };
+    const valid = await verifyAdminPin(data.currentPin, row.pin_hash, row.pin_salt);
+    if (!valid) return { ok: false as const, error: "INVALID_CURRENT_PIN" };
+    const next = await hashAdminPin(data.newPin);
+    const { error } = await supabaseAdmin
+      .from("admin_users")
+      .update({ pin_hash: next.hash, pin_salt: next.salt, pin_algo: next.algo, updated_at: new Date().toISOString() })
+      .eq("id", admin.adminId);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+    await audit("admin.pin_change", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "admin_user",
+      targetId: admin.adminId,
+      metadata: { algo: next.algo },
+    });
+    return { ok: true as const };
+  });
