@@ -68,7 +68,7 @@ function UnlockPage() {
             Unlock Existing Dashboard
           </h1>
           <p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground sm:text-base">
-            Return to your active temporary dashboard using your Dashboard ID and your 6-digit PIN. No account required.
+            Return to your active temporary dashboard using your Dashboard ID and your 8-digit PIN. No account required.
           </p>
         </div>
 
