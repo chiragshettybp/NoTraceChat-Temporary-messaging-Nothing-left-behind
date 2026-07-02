@@ -150,19 +150,34 @@ function DashboardPage() {
     });
   }, []);
 
+  const handleSessionError = useCallback((e: unknown) => {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg === "UNAUTHORIZED") router.navigate({ to: "/unlock" });
+    else if (msg === "EXPIRED") router.navigate({ to: "/expired" });
+  }, [router]);
+
   const refreshConversations = useCallback(async () => {
     if (!dashboardId) return;
-    const r = await listConvos({ data: { dashboardId } });
-    setConversations((r.conversations as Convo[]) ?? []);
-  }, [dashboardId, listConvos]);
+    try {
+      const r = await listConvos({ data: { dashboardId } });
+      setConversations((r.conversations as Convo[]) ?? []);
+    } catch (e) {
+      handleSessionError(e);
+    }
+  }, [dashboardId, listConvos, handleSessionError]);
 
   const refreshSelectedMessages = useCallback(async (conversationId = selectedId) => {
     if (!dashboardId || !conversationId) return;
-    const r = await listMsgs({ data: { dashboardId, conversationId } });
-    const next = sortMsgs((r.messages as Msg[]) ?? []);
-    next.forEach((m) => seenMessageIdsRef.current.add(m.id));
-    setMessages((prev) => mergeServerMessages(prev, next));
-  }, [dashboardId, listMsgs, selectedId]);
+    try {
+      const r = await listMsgs({ data: { dashboardId, conversationId } });
+      const next = sortMsgs((r.messages as Msg[]) ?? []);
+      next.forEach((m) => seenMessageIdsRef.current.add(m.id));
+      setMessages((prev) => mergeServerMessages(prev, next));
+    } catch (e) {
+      handleSessionError(e);
+    }
+  }, [dashboardId, listMsgs, selectedId, handleSessionError]);
+
 
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
