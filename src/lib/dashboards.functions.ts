@@ -46,6 +46,31 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
   return toB64(bits);
 }
 
+// Server-side broadcast helper. Publishes to a Realtime topic via Supabase's
+// HTTP broadcast API using the service role. Clients subscribe to the same
+// topic name (which is itself the capability token, e.g. dashboard_id / UUID
+// chatId) and receive the payload — no DB SELECT surface required.
+async function broadcast(topic: string, event: string, payload: unknown): Promise<void> {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  try {
+    await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        messages: [{ topic, event, payload, private: false }],
+      }),
+    });
+  } catch {
+    // Fire-and-forget: realtime is best-effort; UI recovers via polling/refresh.
+  }
+}
+
 const ALLOWED_DURATIONS = [
   5 * 60,
   10 * 60,
@@ -348,6 +373,15 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     const nextChats = { ...(session.data?.chats ?? {}), [dashboard.dashboard_id]: created.id };
     await session.update({ chats: nextChats });
 
+    await broadcast(`dash:${dashboard.dashboard_id}`, "convo-new", {
+      id: created.id,
+      anon_number: anonNumber,
+      status: "active",
+      unread_host: 0,
+      last_activity: now.toISOString(),
+      created_at: now.toISOString(),
+    });
+
     return { dashboardId: dashboard.dashboard_id, chatId: created.id };
   });
 
@@ -435,13 +469,17 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 20) throw new Error("RATE_LIMITED");
 
-    const { error } = await supabaseAdmin.from("messages").insert({
-      conversation_id: conversation.id,
-      dashboard_id: data.dashboardId,
-      sender: "visitor",
-      body: data.body,
-    });
-    if (error) throw new Error("Failed to send message");
+    const { data: inserted, error } = await supabaseAdmin
+      .from("messages")
+      .insert({
+        conversation_id: conversation.id,
+        dashboard_id: data.dashboardId,
+        sender: "visitor",
+        body: data.body,
+      })
+      .select("id, conversation_id, sender, body, created_at")
+      .single();
+    if (error || !inserted) throw new Error("Failed to send message");
 
     const now = new Date().toISOString();
     // Fetch current unread and increment
@@ -450,14 +488,25 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       .select("unread_host")
       .eq("id", conversation.id)
       .maybeSingle();
+    const newUnread = (current?.unread_host ?? 0) + 1;
     await supabaseAdmin
       .from("conversations")
-      .update({ last_activity: now, unread_host: (current?.unread_host ?? 0) + 1 })
+      .update({ last_activity: now, unread_host: newUnread })
       .eq("id", conversation.id);
     await supabaseAdmin
       .from("dashboards")
       .update({ last_activity: now })
       .eq("dashboard_id", data.dashboardId);
+
+    await Promise.all([
+      broadcast(`dash:${data.dashboardId}`, "msg", inserted),
+      broadcast(`chat:${conversation.id}`, "msg", inserted),
+      broadcast(`dash:${data.dashboardId}`, "convo-update", {
+        id: conversation.id,
+        last_activity: now,
+        unread_host: newUnread,
+      }),
+    ]);
     return { ok: true };
   });
 
@@ -556,22 +605,37 @@ export const sendHostMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 30) throw new Error("RATE_LIMITED");
 
-    const { error } = await supabaseAdmin.from("messages").insert({
-      conversation_id: data.conversationId,
-      dashboard_id: data.dashboardId,
-      sender: "host",
-      body: data.body,
-    });
-    if (error) throw new Error("Failed to send message");
+    const { data: inserted, error } = await supabaseAdmin
+      .from("messages")
+      .insert({
+        conversation_id: data.conversationId,
+        dashboard_id: data.dashboardId,
+        sender: "host",
+        body: data.body,
+      })
+      .select("id, conversation_id, sender, body, created_at")
+      .single();
+    if (error || !inserted) throw new Error("Failed to send message");
 
+    const now = new Date().toISOString();
     await supabaseAdmin
       .from("conversations")
-      .update({ last_activity: new Date().toISOString(), unread_host: 0 })
+      .update({ last_activity: now, unread_host: 0 })
       .eq("id", data.conversationId);
     await supabaseAdmin
       .from("dashboards")
-      .update({ last_activity: new Date().toISOString() })
+      .update({ last_activity: now })
       .eq("dashboard_id", data.dashboardId);
+
+    await Promise.all([
+      broadcast(`dash:${data.dashboardId}`, "msg", inserted),
+      broadcast(`chat:${data.conversationId}`, "msg", inserted),
+      broadcast(`dash:${data.dashboardId}`, "convo-update", {
+        id: data.conversationId,
+        last_activity: now,
+        unread_host: 0,
+      }),
+    ]);
     return { ok: true };
   });
 
@@ -588,6 +652,10 @@ export const markConversationRead = createServerFn({ method: "POST" })
       .update({ unread_host: 0 })
       .eq("id", data.conversationId)
       .eq("dashboard_id", data.dashboardId);
+    await broadcast(`dash:${data.dashboardId}`, "convo-update", {
+      id: data.conversationId,
+      unread_host: 0,
+    });
     return { ok: true };
   });
 
@@ -605,6 +673,10 @@ export const closeConversation = createServerFn({ method: "POST" })
       .update({ status: "closed", closed_at: new Date().toISOString() })
       .eq("id", data.conversationId)
       .eq("dashboard_id", data.dashboardId);
+    await Promise.all([
+      broadcast(`chat:${data.conversationId}`, "convo-closed", { id: data.conversationId }),
+      broadcast(`dash:${data.dashboardId}`, "convo-deleted", { id: data.conversationId }),
+    ]);
     await supabaseAdmin
       .from("conversations")
       .delete()
@@ -630,6 +702,16 @@ export const endDashboard = createServerFn({ method: "POST" })
     const candidate = await hashPin(data.pin, full.pin_salt);
     if (candidate !== full.pin_hash) throw new Error("Incorrect PIN");
 
+    // Notify open chat tabs before deletion cascades everything.
+    const { data: convos } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .eq("dashboard_id", data.dashboardId);
+    await broadcast(`dash:${data.dashboardId}`, "dashboard-ended", {});
+    await Promise.all(
+      (convos ?? []).map((c) => broadcast(`chat:${c.id}`, "dashboard-ended", {})),
+    );
+
     await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
 
     const { useSession } = await import("@tanstack/react-start/server");
@@ -637,6 +719,41 @@ export const endDashboard = createServerFn({ method: "POST" })
     const session = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
     await session.clear();
     return { ok: true };
+  });
+
+// ============================================================================
+// Session-gated reads (replace direct browser SELECTs on messages/conversations)
+// ============================================================================
+
+export const listHostConversations = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const { data: rows } = await supabaseAdmin
+      .from("conversations")
+      .select("id, anon_number, status, unread_host, last_activity, created_at")
+      .eq("dashboard_id", data.dashboardId)
+      .order("last_activity", { ascending: false })
+      .limit(500);
+    return { conversations: rows ?? [] };
+  });
+
+const listMsgsSchema = z.object({
+  dashboardId: z.string(),
+  conversationId: z.string().uuid(),
+});
+export const listHostMessages = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => listMsgsSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const { data: rows } = await supabaseAdmin
+      .from("messages")
+      .select("id, conversation_id, sender, body, created_at")
+      .eq("dashboard_id", data.dashboardId)
+      .eq("conversation_id", data.conversationId)
+      .order("created_at", { ascending: true })
+      .limit(500);
+    return { messages: rows ?? [] };
   });
 
 const verifySchema = z.object({
