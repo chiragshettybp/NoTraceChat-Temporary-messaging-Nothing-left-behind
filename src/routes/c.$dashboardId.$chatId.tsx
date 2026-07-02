@@ -508,8 +508,8 @@ function VisitorChatPage() {
             {phase !== "connecting" && messages.length === 0 && (
               <EmptyState
                 icon={<Loader2 className="h-4 w-4 animate-spin" />}
-                title="Waiting for host"
-                desc="Send a message — the host will see it instantly."
+                title={`Waiting for ${companyName ?? "host"}`}
+                desc={`Send a message — ${companyName ?? "the host"} will see it instantly.`}
               />
             )}
             <ol className="space-y-2">
