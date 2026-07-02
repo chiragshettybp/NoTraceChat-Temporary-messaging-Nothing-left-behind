@@ -21,6 +21,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
+import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 
 const UnlockRoute = UnlockRouteImport.update({
   id: '/unlock',
@@ -82,6 +83,11 @@ const CDashboardIdChatIdRoute = CDashboardIdChatIdRouteImport.update({
   path: '/$chatId',
   getParentRoute: () => CDashboardIdRoute,
 } as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesByTo {
@@ -109,6 +116,7 @@ export interface FileRoutesByTo {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesById {
@@ -124,6 +132,7 @@ export interface FileRoutesById {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRouteTypes {
@@ -140,6 +149,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -154,6 +164,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   id:
     | '__root__'
@@ -168,6 +179,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesById: FileRoutesById
 }
@@ -183,6 +195,7 @@ export interface RootRouteChildren {
   UiRoute: typeof UiRoute
   UnlockRoute: typeof UnlockRoute
   CDashboardIdRoute: typeof CDashboardIdRouteWithChildren
+  ApiPublicHealthRoute: typeof ApiPublicHealthRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -271,6 +284,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CDashboardIdChatIdRouteImport
       parentRoute: typeof CDashboardIdRoute
     }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -298,6 +318,7 @@ const rootRouteChildren: RootRouteChildren = {
   UiRoute: UiRoute,
   UnlockRoute: UnlockRoute,
   CDashboardIdRoute: CDashboardIdRouteWithChildren,
+  ApiPublicHealthRoute: ApiPublicHealthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

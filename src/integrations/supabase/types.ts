@@ -156,7 +156,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      health_cron_last_run: { Args: { job_name: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
