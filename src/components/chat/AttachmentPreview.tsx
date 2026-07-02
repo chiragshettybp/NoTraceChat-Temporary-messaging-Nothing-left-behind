@@ -1,4 +1,5 @@
 import { Download, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 
 import { formatBytes, hasAttachment, isImageAttachment, type ChatAttachment } from "@/lib/chat-files";
@@ -16,6 +17,7 @@ export function AttachmentPreview({
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const signDownload = useServerFn(signChatFileDownload);
 
   useEffect(() => {
     if (!message.attachment_path) {
@@ -25,7 +27,7 @@ export function AttachmentPreview({
 
     let alive = true;
     setLoading(true);
-    signChatFileDownload({ data: { dashboardId, path: message.attachment_path } })
+    signDownload({ data: { dashboardId, path: message.attachment_path } })
       .then(({ signedUrl }) => {
         if (alive) setUrl(signedUrl ?? null);
       })
@@ -39,7 +41,7 @@ export function AttachmentPreview({
     return () => {
       alive = false;
     };
-  }, [message.attachment_path, dashboardId]);
+  }, [message.attachment_path, dashboardId, signDownload]);
 
   if (!hasAttachment(message)) return null;
 

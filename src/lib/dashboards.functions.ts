@@ -926,18 +926,20 @@ export const signChatFileDownload = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => signDownloadSchema.parse(input))
   .handler(async ({ data }) => {
     const caller = await callerOwnsDashboard(data.dashboardId);
-    if (!caller) throw new Error("UNAUTHORIZED");
+    if (!caller) return { signedUrl: null, error: "UNAUTHORIZED" as const };
     // Path must live under the dashboard the caller owns.
-    if (!data.path.startsWith(`${data.dashboardId}/`)) throw new Error("UNAUTHORIZED");
+    if (!data.path.startsWith(`${data.dashboardId}/`)) {
+      return { signedUrl: null, error: "UNAUTHORIZED" as const };
+    }
     // Visitors are further constrained to their own chat folder.
     if (caller.role === "visitor" && !data.path.startsWith(`${data.dashboardId}/${caller.chatId}/`)) {
-      throw new Error("UNAUTHORIZED");
+      return { signedUrl: null, error: "UNAUTHORIZED" as const };
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: signed, error } = await supabaseAdmin.storage
       .from(CHAT_FILES_BUCKET)
       .createSignedUrl(data.path, 60 * 60);
-    if (error || !signed) throw new Error("DOWNLOAD_URL_FAILED");
-    return { signedUrl: signed.signedUrl };
+    if (error || !signed) return { signedUrl: null, error: "DOWNLOAD_URL_FAILED" as const };
+    return { signedUrl: signed.signedUrl, error: null };
   });
