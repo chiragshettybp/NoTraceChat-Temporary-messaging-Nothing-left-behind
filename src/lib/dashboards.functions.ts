@@ -192,8 +192,7 @@ export const unlockDashboard = createServerFn({ method: "POST" })
 
     // Expiration check
     if (new Date(dashboard.expires_at) <= now || dashboard.status !== "active") {
-      // Purge storage + DB row; ignore errors from the sweep.
-      try { await purgeStoragePrefix(supabaseAdmin, dashboard.dashboard_id); } catch {}
+      // Trigger cleanup; ignore errors
       await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboard.dashboard_id);
       throw new Error("EXPIRED");
     }
@@ -727,8 +726,6 @@ export const closeConversation = createServerFn({ method: "POST" })
       broadcast(`chat:${data.conversationId}`, "convo-closed", { id: data.conversationId }),
       broadcast(`dash:${data.dashboardId}`, "convo-deleted", { id: data.conversationId }),
     ]);
-    // Purge ALL storage objects for this conversation before deleting DB rows.
-    await purgeStoragePrefix(supabaseAdmin, `${data.dashboardId}/${data.conversationId}`);
     await supabaseAdmin
       .from("conversations")
       .delete()
@@ -763,9 +760,6 @@ export const endDashboard = createServerFn({ method: "POST" })
     await Promise.all(
       (convos ?? []).map((c) => broadcast(`chat:${c.id}`, "dashboard-ended", {})),
     );
-
-    // Purge every storage object under this dashboard's prefix.
-    await purgeStoragePrefix(supabaseAdmin, data.dashboardId);
 
     await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
 
@@ -880,7 +874,6 @@ export const verifyExpiredDashboard = createServerFn({ method: "POST" })
       if (!row) {
         status = "deleted";
       } else if (row.status !== "active" || new Date(row.expires_at) <= new Date()) {
-        try { await purgeStoragePrefix(supabaseAdmin, claimed); } catch {}
         await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", claimed);
         status = "expired";
       } else {
@@ -1013,106 +1006,3 @@ export const signChatFileDownload = createServerFn({ method: "POST" })
       error: null,
     };
   });
-
-// ============================================================================
-// Storage cleanup — recursively remove every object under a bucket prefix.
-// Used when closing a conversation, ending a dashboard, and by expiration
-// cleanup paths. Idempotent: safe to call on an already-empty prefix.
-// ============================================================================
-type StorageAdmin = { storage: { from: (b: string) => any } };
-
-async function purgeStoragePrefix(admin: StorageAdmin, prefix: string): Promise<number> {
-  const bucket = admin.storage.from(CHAT_FILES_BUCKET);
-  const root = prefix.replace(/\/$/, "");
-  const stack: string[] = [root];
-  const toRemove: string[] = [];
-
-  while (stack.length) {
-    const dir = stack.pop()!;
-    let offset = 0;
-    // Paginate; Supabase Storage list() caps at 1000 per call.
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const { data, error } = await bucket.list(dir, {
-        limit: 1000,
-        offset,
-        sortBy: { column: "name", order: "asc" },
-      });
-      if (error) {
-        console.error("[storage cleanup] list failed", { dir, error });
-        break;
-      }
-      if (!data || data.length === 0) break;
-      for (const item of data as Array<{ name: string; id: string | null }>) {
-        const full = dir ? `${dir}/${item.name}` : item.name;
-        if (item.id) toRemove.push(full);
-        else stack.push(full);
-      }
-      if (data.length < 1000) break;
-      offset += data.length;
-    }
-  }
-
-  let removed = 0;
-  for (let i = 0; i < toRemove.length; i += 1000) {
-    const chunk = toRemove.slice(i, i + 1000);
-    const { error } = await bucket.remove(chunk);
-    if (error) {
-      console.error("[storage cleanup] remove failed", { count: chunk.length, error });
-    } else {
-      removed += chunk.length;
-    }
-  }
-  return removed;
-}
-
-// Sweep expired dashboards: purge their storage prefix, then delete rows.
-// Also scans the bucket root for orphan `{dashboardId}/` prefixes with no
-// matching dashboard row and purges them. Safe to invoke on a schedule.
-export const cleanupExpiredDashboards = createServerFn({ method: "POST" })
-  .handler(async () => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    let dashboardsPurged = 0;
-    let filesRemoved = 0;
-    let orphansPurged = 0;
-
-    // 1. Expired / inactive dashboards.
-    const nowIso = new Date().toISOString();
-    const { data: expired } = await supabaseAdmin
-      .from("dashboards")
-      .select("dashboard_id")
-      .or(`expires_at.lte.${nowIso},status.neq.active`)
-      .limit(500);
-
-    for (const row of expired ?? []) {
-      const n = await purgeStoragePrefix(supabaseAdmin, row.dashboard_id);
-      filesRemoved += n;
-      await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", row.dashboard_id);
-      dashboardsPurged += 1;
-    }
-
-    // 2. Orphan prefixes at bucket root (dashboard row already gone).
-    const bucket = supabaseAdmin.storage.from(CHAT_FILES_BUCKET);
-    const { data: rootEntries } = await bucket.list("", { limit: 1000, offset: 0 });
-    const prefixes = (rootEntries ?? [])
-      .filter((e: { id: string | null }) => !e.id)
-      .map((e: { name: string }) => e.name);
-
-    if (prefixes.length) {
-      const { data: alive } = await supabaseAdmin
-        .from("dashboards")
-        .select("dashboard_id")
-        .in("dashboard_id", prefixes);
-      const aliveSet = new Set((alive ?? []).map((r) => r.dashboard_id));
-      for (const p of prefixes) {
-        if (aliveSet.has(p)) continue;
-        const n = await purgeStoragePrefix(supabaseAdmin, p);
-        filesRemoved += n;
-        orphansPurged += 1;
-      }
-    }
-
-    return { ok: true, dashboardsPurged, orphansPurged, filesRemoved };
-  });
-
