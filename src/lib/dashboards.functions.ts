@@ -261,6 +261,26 @@ export const joinChat = createServerFn({ method: "POST" })
     return { dashboardId: dashboard.dashboard_id };
   });
 
+export const getDashboardPublicMeta = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    codeOrId: z.string().trim().min(1).max(64).regex(/^[1-9A-HJ-NP-Za-km-zABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$/),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const codeUpper = data.codeOrId.toUpperCase();
+    const { data: dashboard } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id, company_name, status, expires_at")
+      .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
+      .maybeSingle();
+    if (!dashboard) return { companyName: null } as const;
+    if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
+      return { companyName: null } as const;
+    }
+    return { companyName: dashboard.company_name ?? null } as const;
+  });
+
+
 // ============================================================================
 // Visitor: start a new anonymous conversation
 // ============================================================================
