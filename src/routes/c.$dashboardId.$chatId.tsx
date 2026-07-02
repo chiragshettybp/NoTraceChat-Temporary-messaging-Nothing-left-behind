@@ -537,6 +537,7 @@ function VisitorChatPage() {
                 <MessageRow
                   key={m.id}
                   m={m}
+                  dashboardId={dashboardId}
                   seen={
                     m.sender === "visitor" &&
                     !!readAt &&
