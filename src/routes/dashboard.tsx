@@ -684,34 +684,42 @@ function SettingsAndEnd({
 // ---------------------------------------------------------------------------
 
 function ConversationPanel({
-  dashboardId, convo, messages, onClosed,
-}: { dashboardId: string; convo: Convo; messages: Msg[]; onClosed: () => void }) {
-  const send = useServerFn(sendHostMessage);
+  dashboardId, convo, messages, failedIds, visitorOnline, visitorTyping,
+  onSend, onRetry, onTyping, onClosed,
+}: {
+  dashboardId: string;
+  convo: Convo;
+  messages: Msg[];
+  failedIds: Set<string>;
+  visitorOnline: boolean;
+  visitorTyping: boolean;
+  onSend: (text: string) => void;
+  onRetry: (m: Msg) => void;
+  onTyping: (state: "start" | "stop") => void;
+  onClosed: () => void;
+}) {
   const markRead = useServerFn(markConversationRead);
   const close = useServerFn(closeConversation);
   const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const typing = useMemo(() => createTypingSignal(onTyping), [onTyping]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length]);
+  }, [messages.length, visitorTyping]);
 
   useEffect(() => {
     if (convo.unread_host > 0) markRead({ data: { dashboardId, conversationId: convo.id } }).catch(() => {});
   }, [convo.id, convo.unread_host, dashboardId, markRead]);
 
-  async function doSend() {
+  function doSend() {
     const trimmed = body.trim();
-    if (!trimmed || sending) return;
-    setSending(true);
-    try {
-      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed, clientId: crypto.randomUUID() } });
-      setBody("");
-    } catch { /* noop */ } finally {
-      setSending(false);
-    }
+    if (!trimmed) return;
+    typing.stop();
+    setBody("");
+    onSend(trimmed);
   }
 
   async function doClose() {
@@ -727,7 +735,17 @@ function ConversationPanel({
         <div className="ds-tile tint-indigo h-9 w-9"><MessageSquare className="h-4 w-4 text-white" /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">Anonymous #{convo.anon_number}</div>
-          <div className="text-[11px] text-muted-foreground">Started {new Date(convo.created_at).toLocaleString()}</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span
+              className={cn(
+                "inline-block h-1.5 w-1.5 rounded-full",
+                visitorOnline ? "bg-emerald-400" : "bg-muted-foreground/40",
+              )}
+              aria-hidden
+            />
+            <span>{visitorOnline ? "Visitor online" : "Visitor away"}</span>
+            <span className="opacity-60">· Started {new Date(convo.created_at).toLocaleString()}</span>
+          </div>
         </div>
         {!confirmClose ? (
           <Button size="sm" variant="ghost" onClick={() => setConfirmClose(true)}>
@@ -750,19 +768,44 @@ function ConversationPanel({
           </div>
         ) : (
           <div className="space-y-2">
-            {messages.map((m) => (
-              <div key={m.id} className={cn("flex", m.sender === "host" ? "justify-end" : "justify-start")}>
-                <div className={cn(
-                  "max-w-[75%] rounded-2xl px-3.5 py-2 text-sm",
-                  m.sender === "host" ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
-                )}>
-                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
-                  <div className={cn("mt-1 text-[10px]", m.sender === "host" ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                    {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {messages.map((m) => {
+              const mine = m.sender === "host";
+              const failed = failedIds.has(m.id);
+              return (
+                <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                  <div className="flex max-w-[75%] flex-col items-end gap-1">
+                    <div className={cn(
+                      "rounded-2xl px-3.5 py-2 text-sm",
+                      mine ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
+                    )}>
+                      <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                      <div className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
+                        {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </div>
+                    </div>
+                    {mine && failed && (
+                      <button
+                        type="button"
+                        onClick={() => onRetry(m)}
+                        className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/20"
+                      >
+                        <AlertTriangle className="h-3 w-3" /> Failed — tap to retry <RefreshCw className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
+          </div>
+        )}
+        {visitorTyping && (
+          <div className="mt-2 flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
+            <span className="inline-flex gap-1">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.2s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.1s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+            </span>
+            <span>Visitor is typing…</span>
           </div>
         )}
       </div>
@@ -771,7 +814,12 @@ function ConversationPanel({
         <div className="flex items-end gap-2">
           <Textarea
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => {
+              setBody(e.target.value);
+              if (e.target.value.trim()) typing.bump();
+              else typing.stop();
+            }}
+            onBlur={() => typing.stop()}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -782,8 +830,8 @@ function ConversationPanel({
             rows={1}
             className="max-h-40 min-h-[44px] resize-none"
           />
-          <Button onClick={doSend} disabled={!body.trim() || sending} size="icon" className="h-11 w-11 shrink-0">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          <Button onClick={doSend} disabled={!body.trim()} size="icon" className="h-11 w-11 shrink-0">
+            <Send className="h-4 w-4" />
           </Button>
         </div>
       </div>
