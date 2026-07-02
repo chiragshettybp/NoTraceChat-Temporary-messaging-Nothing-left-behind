@@ -605,22 +605,37 @@ export const sendHostMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 30) throw new Error("RATE_LIMITED");
 
-    const { error } = await supabaseAdmin.from("messages").insert({
-      conversation_id: data.conversationId,
-      dashboard_id: data.dashboardId,
-      sender: "host",
-      body: data.body,
-    });
-    if (error) throw new Error("Failed to send message");
+    const { data: inserted, error } = await supabaseAdmin
+      .from("messages")
+      .insert({
+        conversation_id: data.conversationId,
+        dashboard_id: data.dashboardId,
+        sender: "host",
+        body: data.body,
+      })
+      .select("id, conversation_id, sender, body, created_at")
+      .single();
+    if (error || !inserted) throw new Error("Failed to send message");
 
+    const now = new Date().toISOString();
     await supabaseAdmin
       .from("conversations")
-      .update({ last_activity: new Date().toISOString(), unread_host: 0 })
+      .update({ last_activity: now, unread_host: 0 })
       .eq("id", data.conversationId);
     await supabaseAdmin
       .from("dashboards")
-      .update({ last_activity: new Date().toISOString() })
+      .update({ last_activity: now })
       .eq("dashboard_id", data.dashboardId);
+
+    await Promise.all([
+      broadcast(`dash:${data.dashboardId}`, "msg", inserted),
+      broadcast(`chat:${data.conversationId}`, "msg", inserted),
+      broadcast(`dash:${data.dashboardId}`, "convo-update", {
+        id: data.conversationId,
+        last_activity: now,
+        unread_host: 0,
+      }),
+    ]);
     return { ok: true };
   });
 
