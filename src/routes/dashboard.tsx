@@ -116,6 +116,7 @@ function DashboardPage() {
   const [visitorTyping, setVisitorTyping] = useState(false);
   const chatChannelRef = useRef<RealtimeChannel | null>(null);
   const visitorTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
 
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
@@ -166,7 +167,22 @@ function DashboardPage() {
       .channel(`dash:${dashboardId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (m.conversation_id === undefined ? prev : upsertMsg(prev, m)));
+        if (m.conversation_id === undefined) return;
+        const isNewMessage = !seenMessageIdsRef.current.has(m.id);
+        seenMessageIdsRef.current.add(m.id);
+        setMessages((prev) => upsertMsg(prev, m));
+        setConversations((prev) =>
+          prev
+            .map((c) => {
+              if (c.id !== m.conversation_id) return c;
+              return {
+                ...c,
+                last_activity: m.created_at,
+                unread_host: m.sender === "visitor" && isNewMessage ? c.unread_host + 1 : c.unread_host,
+              };
+            })
+            .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1)),
+        );
       })
       .on("broadcast", { event: "convo-new" }, ({ payload }) => {
         const c = payload as Convo;
@@ -276,7 +292,12 @@ function DashboardPage() {
     }
     let alive = true;
     listMsgs({ data: { dashboardId, conversationId: selectedId } })
-      .then((r) => { if (alive) setMessages(sortMsgs((r.messages as Msg[]) ?? [])); })
+      .then((r) => {
+        if (!alive) return;
+        const next = sortMsgs((r.messages as Msg[]) ?? []);
+        next.forEach((m) => seenMessageIdsRef.current.add(m.id));
+        setMessages(next);
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
