@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
   Eye,
   Fingerprint,
@@ -18,7 +17,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { startVisitorChat } from "@/lib/dashboards.functions";
+import { supabase } from "@/integrations/supabase/client";
+
+const VISITOR_CHATS_KEY = "ntc_visitor_chats";
 
 export const Route = createFileRoute("/c/$dashboardId")({
   head: () => ({
@@ -59,7 +60,6 @@ const LOADING_MESSAGES = [
 function VisitorEntryPage() {
   const { dashboardId } = Route.useParams();
   const navigate = useNavigate();
-  const start = useServerFn(startVisitorChat);
 
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState(LOADING_MESSAGES[0]);
@@ -77,14 +77,74 @@ function VisitorEntryPage() {
       });
     }, 900);
     try {
-      const res = await start({ data: { dashboardId } });
-      navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId: res.dashboardId, chatId: res.chatId } });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      if (msg === "EXPIRED") {
+      // 1. Validate dashboard is active + not expired
+      const { data: dashboard, error: dErr } = await supabase
+        .from("dashboards")
+        .select("dashboard_id, expires_at, status, chat_count")
+        .eq("dashboard_id", dashboardId)
+        .maybeSingle();
+      if (dErr) throw dErr;
+      if (!dashboard) {
         navigate({ to: "/expired" });
         return;
       }
+      if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
+        navigate({ to: "/expired" });
+        return;
+      }
+
+      // 2. Get next anon_number (retry on unique conflict)
+      let chatId: string | null = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const { data: last } = await supabase
+          .from("conversations")
+          .select("anon_number")
+          .eq("dashboard_id", dashboardId)
+          .order("anon_number", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const anonNumber = (last?.anon_number ?? 0) + 1 + attempt;
+        const { data: created, error: iErr } = await supabase
+          .from("conversations")
+          .insert({
+            dashboard_id: dashboardId,
+            anon_number: anonNumber,
+            status: "active",
+            unread_host: 0,
+          })
+          .select("id")
+          .single();
+        if (!iErr && created) {
+          chatId = created.id;
+          break;
+        }
+        // 23505 = unique_violation → try next number
+        if (iErr && (iErr as { code?: string }).code !== "23505") throw iErr;
+      }
+      if (!chatId) throw new Error("Could not allocate conversation slot");
+
+      // 3. Bump dashboard activity (best effort)
+      await supabase
+        .from("dashboards")
+        .update({
+          chat_count: (dashboard.chat_count ?? 0) + 1,
+          last_activity: new Date().toISOString(),
+        })
+        .eq("dashboard_id", dashboardId);
+
+      // 4. Remember ownership locally so the chat page can render immediately.
+      try {
+        const raw = localStorage.getItem(VISITOR_CHATS_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        map[dashboardId] = chatId;
+        localStorage.setItem(VISITOR_CHATS_KEY, JSON.stringify(map));
+      } catch {
+        /* localStorage unavailable — chat page still works via URL */
+      }
+
+      navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId, chatId } });
+    } catch (e) {
+      console.error("startVisitorChat failed", e);
       setError("We couldn't start your chat. Please check your connection and try again.");
       setLoading(false);
     } finally {

@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { AlertTriangle, Loader2, Lock, RefreshCw, Send, ShieldCheck, WifiOff } from "lucide-react";
@@ -11,11 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
-import { getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
   isTerminalSendError,
-  sendWithRetry,
   type ConnState,
 } from "@/lib/chat-transport";
 
@@ -64,8 +61,6 @@ function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
   const _navigate = useNavigate();
   void _navigate;
-  const loadChat = useServerFn(getVisitorChat);
-  const sendMsg = useServerFn(sendVisitorMessage);
 
   const [phase, setPhase] = useState<Phase>("connecting");
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -95,28 +90,60 @@ function VisitorChatPage() {
   // Initial load (also called on reconnect to backfill)
   const refresh = useCallback(async () => {
     try {
-      const res = await loadChat({ data: { dashboardId, chatId } });
-      setMessages((prev) => {
-        // Merge: keep any optimistic-only ids the server hasn't returned yet.
-        const serverIds = new Set(res.messages.map((m) => m.id));
-        const kept = prev.filter((m) => !serverIds.has(m.id));
-        return sortMsgs([...(res.messages as Msg[]), ...kept]);
-      });
-      setAnonNumber(res.conversation.anonNumber);
-      setExpiresAt(res.expiresAt);
-      if (res.conversation.status !== "active") {
+      const { data: dashboard, error: dErr } = await supabase
+        .from("dashboards")
+        .select("dashboard_id, expires_at, status")
+        .eq("dashboard_id", dashboardId)
+        .maybeSingle();
+      if (dErr) throw dErr;
+      if (!dashboard) {
+        setPhase("expired");
+        return;
+      }
+      if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
+        setPhase("expired");
+        return;
+      }
+      const { data: conversation, error: cErr } = await supabase
+        .from("conversations")
+        .select("id, anon_number, status")
+        .eq("id", chatId)
+        .eq("dashboard_id", dashboardId)
+        .maybeSingle();
+      if (cErr) throw cErr;
+      if (!conversation) {
         setPhase("closed");
         return;
       }
-      setPhase(res.messages.some((m) => m.sender === "host") ? "active" : "waiting");
+      const { data: rows } = await supabase
+        .from("messages")
+        .select("id, sender, body, created_at")
+        .eq("conversation_id", chatId)
+        .order("created_at", { ascending: true })
+        .limit(500);
+      const serverMsgs: Msg[] = (rows ?? []).map((r) => ({
+        id: r.id,
+        sender: r.sender,
+        body: r.body,
+        created_at: r.created_at,
+      }));
+      setMessages((prev) => {
+        const serverIds = new Set(serverMsgs.map((m) => m.id));
+        const kept = prev.filter((m) => !serverIds.has(m.id));
+        return sortMsgs([...serverMsgs, ...kept]);
+      });
+      setAnonNumber(conversation.anon_number);
+      setExpiresAt(dashboard.expires_at);
+      if (conversation.status !== "active") {
+        setPhase("closed");
+        return;
+      }
+      setPhase(serverMsgs.some((m) => m.sender === "host") ? "active" : "waiting");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      if (msg === "UNAUTHORIZED") setPhase("unauthorized");
-      else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
-      else if (msg === "CONVERSATION_CLOSED") setPhase("closed");
-      else setPhase("reconnecting");
+      console.error("refresh chat failed", e);
+      setPhase("reconnecting");
     }
-  }, [chatId, dashboardId, loadChat]);
+  }, [chatId, dashboardId]);
 
   useEffect(() => {
     void refresh();
@@ -234,7 +261,35 @@ function VisitorChatPage() {
   const attemptSend = useCallback(
     async (clientId: string, text: string) => {
       try {
-        await sendWithRetry(sendMsg, { data: { dashboardId, chatId, body: text, clientId } });
+        const { error } = await supabase
+          .from("messages")
+          .upsert(
+            {
+              id: clientId,
+              conversation_id: chatId,
+              dashboard_id: dashboardId,
+              sender: "visitor",
+              body: text,
+            },
+            { onConflict: "id", ignoreDuplicates: true },
+          );
+        if (error) throw error;
+        // Bump conversation activity (best effort)
+        await supabase
+          .from("conversations")
+          .update({ last_activity: new Date().toISOString() })
+          .eq("id", chatId);
+        // Broadcast to host channel so realtime UIs update immediately
+        channelRef.current?.send({
+          type: "broadcast",
+          event: "msg",
+          payload: {
+            id: clientId,
+            sender: "visitor",
+            body: text,
+            created_at: new Date().toISOString(),
+          },
+        });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
           const n = new Set(s);
@@ -242,6 +297,7 @@ function VisitorChatPage() {
           return n;
         });
       } catch (e) {
+        console.error("send message failed", e);
         setFailedIds((s) => new Set(s).add(clientId));
         if (isTerminalSendError(e)) {
           const msg = e instanceof Error ? e.message : "";
@@ -251,7 +307,7 @@ function VisitorChatPage() {
         }
       }
     },
-    [chatId, dashboardId, sendMsg],
+    [chatId, dashboardId],
   );
 
   async function handleSend() {
