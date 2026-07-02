@@ -258,6 +258,68 @@ function DashboardPage() {
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
 
+  // Optimistic send + retry (host side)
+  const sendMsgFn = useServerFn(sendHostMessage);
+  const attemptHostSend = useCallback(
+    async (conversationId: string, clientId: string, text: string) => {
+      try {
+        await sendWithRetry(sendMsgFn, {
+          data: { dashboardId: dashboardId!, conversationId, body: text, clientId },
+        });
+        setFailedIds((s) => {
+          if (!s.has(clientId)) return s;
+          const n = new Set(s);
+          n.delete(clientId);
+          return n;
+        });
+      } catch (e) {
+        setFailedIds((s) => new Set(s).add(clientId));
+        if (isTerminalSendError(e) && (e as Error).message === "DASHBOARD_EXPIRED") {
+          router.navigate({ to: "/expired" });
+        }
+      }
+    },
+    [dashboardId, router, sendMsgFn],
+  );
+
+  const doHostSend = useCallback(
+    async (conversationId: string, text: string) => {
+      if (!dashboardId) return;
+      const clientId = crypto.randomUUID();
+      const optimistic: Msg = {
+        id: clientId,
+        conversation_id: conversationId,
+        sender: "host",
+        body: text,
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => upsertMsg(prev, optimistic));
+      await attemptHostSend(conversationId, clientId, text);
+    },
+    [attemptHostSend, dashboardId],
+  );
+
+  const retryHostMessage = useCallback(
+    (m: Msg) => {
+      setFailedIds((s) => {
+        if (!s.has(m.id)) return s;
+        const n = new Set(s);
+        n.delete(m.id);
+        return n;
+      });
+      void attemptHostSend(m.conversation_id, m.id, m.body);
+    },
+    [attemptHostSend],
+  );
+
+  const sendHostTyping = useCallback((state: "start" | "stop") => {
+    chatChannelRef.current?.send({
+      type: "broadcast",
+      event: "typing",
+      payload: { role: "host", state },
+    });
+  }, []);
+
   if (error) {
     return (
       <PageShell>
