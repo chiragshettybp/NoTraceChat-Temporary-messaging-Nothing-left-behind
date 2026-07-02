@@ -296,6 +296,108 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     return { dashboardId: dashboard.dashboard_id, chatId: created.id };
   });
 
+// Visitor session guard: returns dashboard + conversation for a given chat id
+async function requireVisitorSession(dashboardId: string, chatId: string) {
+  const { useSession } = await import("@tanstack/react-start/server");
+  const { getVisitorSessionConfig } = await import("./session.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const session = await useSession<{ chats: Record<string, string> }>(getVisitorSessionConfig());
+  const owned = session.data?.chats?.[dashboardId];
+  if (!owned || owned !== chatId) throw new Error("UNAUTHORIZED");
+
+  const { data: dashboard } = await supabaseAdmin
+    .from("dashboards")
+    .select("dashboard_id, expires_at, status")
+    .eq("dashboard_id", dashboardId)
+    .maybeSingle();
+  if (!dashboard) throw new Error("DASHBOARD_EXPIRED");
+  if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
+    await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboardId);
+    throw new Error("DASHBOARD_EXPIRED");
+  }
+  const { data: conversation } = await supabaseAdmin
+    .from("conversations")
+    .select("id, anon_number, status, dashboard_id")
+    .eq("id", chatId)
+    .eq("dashboard_id", dashboardId)
+    .maybeSingle();
+  if (!conversation) throw new Error("CONVERSATION_CLOSED");
+  return { supabaseAdmin, dashboard, conversation };
+}
+
+const visitorParamsSchema = z.object({
+  dashboardId: z.string().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/),
+  chatId: z.string().uuid(),
+});
+
+export const getVisitorChat = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => visitorParamsSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, dashboard, conversation } = await requireVisitorSession(
+      data.dashboardId,
+      data.chatId,
+    );
+    const { data: messages } = await supabaseAdmin
+      .from("messages")
+      .select("id, sender, body, created_at")
+      .eq("conversation_id", conversation.id)
+      .order("created_at", { ascending: true })
+      .limit(500);
+    return {
+      dashboardId: dashboard.dashboard_id,
+      expiresAt: dashboard.expires_at,
+      conversation: {
+        id: conversation.id,
+        anonNumber: conversation.anon_number,
+        status: conversation.status,
+      },
+      messages: messages ?? [],
+    };
+  });
+
+const sendVisitorSchema = z.object({
+  dashboardId: z.string(),
+  chatId: z.string().uuid(),
+  body: z.string().trim().min(1).max(4000),
+});
+export const sendVisitorMessage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => sendVisitorSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, conversation } = await requireVisitorSession(
+      data.dashboardId,
+      data.chatId,
+    );
+    if (conversation.status !== "active") throw new Error("CONVERSATION_CLOSED");
+
+    const { error } = await supabaseAdmin.from("messages").insert({
+      conversation_id: conversation.id,
+      dashboard_id: data.dashboardId,
+      sender: "visitor",
+      body: data.body,
+    });
+    if (error) throw new Error("Failed to send message");
+    const now = new Date().toISOString();
+    // Fetch current unread and increment
+    const { data: current } = await supabaseAdmin
+      .from("conversations")
+      .select("unread_host")
+      .eq("id", conversation.id)
+      .maybeSingle();
+    await supabaseAdmin
+      .from("conversations")
+      .update({ last_activity: now, unread_host: (current?.unread_host ?? 0) + 1 })
+      .eq("id", conversation.id);
+    await supabaseAdmin
+      .from("dashboards")
+      .update({ last_activity: now })
+      .eq("dashboard_id", data.dashboardId);
+    return { ok: true };
+  });
+
+
+
+
 
 // ============================================================================
 // Host dashboard: session-gated server functions

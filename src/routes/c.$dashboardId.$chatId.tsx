@@ -1,37 +1,343 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { MessageSquare } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Lock, Send, ShieldCheck, WifiOff } from "lucide-react";
 
 import { PageShell } from "@/components/landing/PageShell";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import { getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
 
 export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   head: () => ({
     meta: [
-      { title: "Chat — NoTraceChat" },
+      { title: "Anonymous Chat — NoTraceChat" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: VisitorChatPage,
 });
 
+type Msg = { id: string; sender: string; body: string; created_at: string };
+type Phase =
+  | "connecting"
+  | "waiting"
+  | "active"
+  | "reconnecting"
+  | "offline"
+  | "closed"
+  | "expired"
+  | "unauthorized";
+
+function fmtTime(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function VisitorChatPage() {
-  const { chatId } = Route.useParams();
+  const { dashboardId, chatId } = Route.useParams();
+  const navigate = useNavigate();
+  const loadChat = useServerFn(getVisitorChat);
+  const sendMsg = useServerFn(sendVisitorMessage);
+
+  const [phase, setPhase] = useState<Phase>("connecting");
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [anonNumber, setAnonNumber] = useState<number | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const [connState, setConnState] = useState<"online" | "offline">(
+    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "online",
+  );
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const hostHasReplied = useMemo(() => messages.some((m) => m.sender === "host"), [messages]);
+
+  // Online/offline
+  useEffect(() => {
+    const on = () => setConnState("online");
+    const off = () => setConnState("offline");
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  // Initial load
+  const refresh = useCallback(async () => {
+    try {
+      const res = await loadChat({ data: { dashboardId, chatId } });
+      setMessages(res.messages as Msg[]);
+      setAnonNumber(res.conversation.anonNumber);
+      setExpiresAt(res.expiresAt);
+      if (res.conversation.status !== "active") {
+        setPhase("closed");
+        return;
+      }
+      setPhase(res.messages.some((m) => m.sender === "host") ? "active" : "waiting");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg === "UNAUTHORIZED") setPhase("unauthorized");
+      else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
+      else if (msg === "CONVERSATION_CLOSED") setPhase("closed");
+      else setPhase("reconnecting");
+    }
+  }, [chatId, dashboardId, loadChat]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // Realtime: messages + conversation state
+  useEffect(() => {
+    if (phase === "unauthorized" || phase === "expired") return;
+    const channel = supabase
+      .channel(`visitor:${chatId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${chatId}` },
+        (payload) => {
+          const m = payload.new as Msg;
+          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+          if (m.sender === "host") setPhase("active");
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
+        (payload) => {
+          const c = payload.new as { status: string };
+          if (c.status !== "active") setPhase("closed");
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
+        () => setPhase("closed"),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chatId, phase]);
+
+  // Countdown / expiration watcher
+  useEffect(() => {
+    if (!expiresAt) return;
+    const t = setInterval(() => {
+      if (new Date(expiresAt) <= new Date()) setPhase("expired");
+    }, 1000);
+    return () => clearInterval(t);
+  }, [expiresAt]);
+
+  // Auto-scroll on new messages
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages.length]);
+
+  async function handleSend() {
+    const text = body.trim();
+    if (!text || sending || phase === "closed" || phase === "expired") return;
+    setSending(true);
+    try {
+      await sendMsg({ data: { dashboardId, chatId, body: text } });
+      setBody("");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg === "CONVERSATION_CLOSED") setPhase("closed");
+      else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void handleSend();
+    }
+  }
+
+  // Terminal states
+  if (phase === "unauthorized") {
+    return (
+      <TerminalCard
+        title="This chat isn't available"
+        desc="Your session doesn't grant access to this conversation. Open the chat link again to start a new one."
+      />
+    );
+  }
+  if (phase === "expired") {
+    return (
+      <TerminalCard
+        title="Dashboard expired"
+        desc="The temporary messaging session has ended and active chat data has been removed."
+      />
+    );
+  }
+  if (phase === "closed") {
+    return (
+      <TerminalCard
+        title="Conversation closed"
+        desc="This temporary conversation has been permanently removed. Messages are no longer available."
+      />
+    );
+  }
+
+  const statusBadge =
+    phase === "connecting"
+      ? { label: "Connecting", tone: "muted" as const }
+      : phase === "reconnecting"
+        ? { label: "Reconnecting", tone: "warn" as const }
+        : connState === "offline"
+          ? { label: "Offline", tone: "warn" as const }
+          : phase === "waiting"
+            ? { label: "Waiting for host", tone: "muted" as const }
+            : { label: "Live", tone: "ok" as const };
+
+  return (
+    <PageShell>
+      <section className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-2xl flex-col px-3 py-4 sm:px-4 sm:py-6">
+        <Card className="lg-glass flex min-h-0 flex-1 flex-col border-border/60">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="ds-tile tint-indigo shrink-0">
+                <Lock className="h-3.5 w-3.5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">Anonymous Conversation</div>
+                <div className="text-xs text-muted-foreground">
+                  {anonNumber ? `Visitor #${anonNumber}` : "Temporary session"}
+                </div>
+              </div>
+            </div>
+            <Badge
+              variant="outline"
+              className={
+                statusBadge.tone === "ok"
+                  ? "border-emerald-400/40 text-emerald-300"
+                  : statusBadge.tone === "warn"
+                    ? "border-amber-400/40 text-amber-300"
+                    : "border-border/60 text-muted-foreground"
+              }
+            >
+              {statusBadge.label}
+            </Badge>
+          </div>
+
+          {/* Offline banner */}
+          {connState === "offline" && (
+            <Alert className="rounded-none border-x-0 border-t-0 border-border/50 bg-amber-500/5">
+              <WifiOff className="h-4 w-4" />
+              <AlertDescription>You're offline. Trying to reconnect…</AlertDescription>
+            </Alert>
+          )}
+
+          {/* Messages */}
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4">
+            {phase === "connecting" && messages.length === 0 && (
+              <EmptyState icon={<Loader2 className="h-4 w-4 animate-spin" />} title="Connecting…" />
+            )}
+            {phase !== "connecting" && messages.length === 0 && (
+              <EmptyState
+                icon={<Loader2 className="h-4 w-4 animate-spin" />}
+                title="Waiting for host"
+                desc="Send a message — the host will see it instantly."
+              />
+            )}
+            <ol className="space-y-2">
+              {messages.map((m) => (
+                <MessageRow key={m.id} m={m} />
+              ))}
+            </ol>
+          </div>
+
+          {/* Composer */}
+          <div className="border-t border-border/50 p-3 sm:p-4">
+            <CardContent className="flex items-end gap-2 p-0">
+              <Textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Type a message… (Enter to send, Shift+Enter for new line)"
+                rows={1}
+                maxLength={4000}
+                className="max-h-40 min-h-[44px] resize-none"
+                disabled={sending}
+              />
+              <Button
+                onClick={handleSend}
+                disabled={!body.trim() || sending}
+                size="icon"
+                className="h-11 w-11 shrink-0"
+                aria-label="Send message"
+              >
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </CardContent>
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <ShieldCheck className="h-3 w-3 text-primary" />
+              Temporary session. Messages disappear when the host ends the chat or the dashboard expires.
+            </div>
+          </div>
+        </Card>
+      </section>
+    </PageShell>
+  );
+
+  function MessageRow({ m }: { m: Msg }) {
+    const mine = m.sender === "visitor";
+    return (
+      <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+        <div
+          className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
+            mine
+              ? "bg-primary text-primary-foreground rounded-br-sm"
+              : "border border-border/50 bg-card/50 rounded-bl-sm"
+          }`}
+        >
+          <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>
+          <div className={`mt-1 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+            {fmtTime(m.created_at)}
+          </div>
+        </div>
+      </li>
+    );
+  }
+}
+
+function EmptyState({ icon, title, desc }: { icon: React.ReactNode; title: string; desc?: string }) {
+  return (
+    <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+      <div className="ds-tile tint-indigo">{icon}</div>
+      <div className="text-sm font-medium text-foreground/90">{title}</div>
+      {desc && <div className="max-w-xs text-xs">{desc}</div>}
+    </div>
+  );
+}
+
+function TerminalCard({ title, desc }: { title: string; desc: string }) {
   return (
     <PageShell>
       <section className="mx-auto w-full max-w-lg px-4 py-16">
         <Card className="lg-glass border-border/60">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-3 ds-tile tint-indigo">
-              <MessageSquare className="h-4 w-4 text-white" />
+          <CardContent className="space-y-4 p-6 text-center">
+            <div className="mx-auto ds-tile tint-indigo">
+              <ShieldCheck className="h-4 w-4 text-white" />
             </div>
-            <CardTitle>You're connected</CardTitle>
-            <CardDescription>
-              Your anonymous conversation has been created. The host has been notified.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-center text-sm text-muted-foreground">
-            <p>The visitor chat interface arrives in the next phase.</p>
-            <p className="font-mono text-xs">Chat: {chatId.slice(0, 8)}…</p>
+            <div>
+              <div className="text-lg font-medium">{title}</div>
+              <p className="mt-1 text-sm text-muted-foreground">{desc}</p>
+            </div>
+            <Button asChild className="w-full">
+              <Link to="/">Return Home</Link>
+            </Button>
           </CardContent>
         </Card>
       </section>
