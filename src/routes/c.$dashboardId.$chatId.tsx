@@ -2,10 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { AlertTriangle, Loader2, Lock, Paperclip, RefreshCw, Send, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Loader2, Paperclip, RefreshCw, Send, WifiOff, X } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -511,53 +510,8 @@ function VisitorChatPage() {
     );
   }
 
-  const statusBadge =
-    conn === "offline"
-      ? { label: "Offline", tone: "warn" as const }
-      : conn === "reconnecting" || phase === "reconnecting"
-        ? { label: "Reconnecting", tone: "warn" as const }
-        : phase === "connecting" || conn === "connecting"
-          ? { label: "Connecting", tone: "muted" as const }
-          : phase === "waiting"
-            ? { label: "Waiting for host", tone: "muted" as const }
-            : { label: "Live", tone: "ok" as const };
-
   return (
     <main className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-background text-foreground">
-          {/* Header */}
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="ds-tile tint-indigo shrink-0">
-                <Lock className="h-3.5 w-3.5 text-white" />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">Anonymous Conversation</div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span
-                    className={`inline-block h-1.5 w-1.5 rounded-full ${
-                      hostOnline ? "bg-emerald-400" : "bg-muted-foreground/40"
-                    }`}
-                    aria-hidden
-                  />
-                  <span>{hostOnline ? "Host online" : "Host away"}</span>
-                  {anonNumber && <span className="opacity-60">· Visitor #{anonNumber}</span>}
-                </div>
-              </div>
-            </div>
-            <Badge
-              variant="outline"
-              className={
-                statusBadge.tone === "ok"
-                  ? "border-emerald-400/40 text-emerald-300"
-                  : statusBadge.tone === "warn"
-                    ? "border-amber-400/40 text-amber-300"
-                    : "border-border/60 text-muted-foreground"
-              }
-            >
-              {statusBadge.label}
-            </Badge>
-          </div>
-
           {/* Offline banner */}
           {conn === "offline" && (
             <Alert className="rounded-none border-x-0 border-t-0 border-border/50 bg-amber-500/5">
