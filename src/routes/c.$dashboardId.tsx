@@ -42,10 +42,28 @@ function VisitorRouteShell() {
 function VisitorEntryPage() {
   const { dashboardId } = Route.useParams();
   const navigate = useNavigate();
+  const fetchMeta = useServerFn(getDashboardPublicMeta);
 
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState(LOADING_MESSAGES[0]);
   const [error, setError] = useState<string | null>(null);
+  const [companyName, setCompanyName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const code = dashboardId.trim();
+        if (!SAFE_CODE.test(code)) return;
+        const res = await fetchMeta({ data: { codeOrId: code } });
+        if (!cancelled) setCompanyName(res.companyName);
+      } catch {
+        /* non-fatal — fall back to default copy */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [dashboardId, fetchMeta]);
+
 
   function saveVisitorChat(realDashboardId: string, chatId: string) {
     try {
