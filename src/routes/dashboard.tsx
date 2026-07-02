@@ -108,7 +108,7 @@ function DashboardPage() {
 
   // Realtime: conversations + messages for this dashboard
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || !dashboardId) return;
     const channel = supabase
       .channel(`dash:${dashboardId}`)
       .on(
