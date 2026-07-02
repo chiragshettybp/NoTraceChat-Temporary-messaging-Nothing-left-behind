@@ -511,7 +511,7 @@ async function requireHostSession(dashboardId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
-    .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count")
+    .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count, company_name")
     .eq("dashboard_id", dashboardId)
     .maybeSingle();
   if (!dashboard) throw new Error("EXPIRED");
