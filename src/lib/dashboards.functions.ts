@@ -58,7 +58,7 @@ const ALLOWED_DURATIONS = [
 ] as const;
 
 const createSchema = z.object({
-  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
+  pin: z.string().regex(/^\d{8}$/, "PIN must be exactly 8 digits"),
   durationSeconds: z.number().int().refine((v) => (ALLOWED_DURATIONS as readonly number[]).includes(v), {
     message: "Invalid session duration",
   }),
