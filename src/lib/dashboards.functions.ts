@@ -192,7 +192,8 @@ export const unlockDashboard = createServerFn({ method: "POST" })
 
     // Expiration check
     if (new Date(dashboard.expires_at) <= now || dashboard.status !== "active") {
-      // Trigger cleanup; ignore errors
+      // Purge storage + DB row; ignore errors from the sweep.
+      try { await purgeStoragePrefix(supabaseAdmin, dashboard.dashboard_id); } catch {}
       await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboard.dashboard_id);
       throw new Error("EXPIRED");
     }
@@ -879,6 +880,7 @@ export const verifyExpiredDashboard = createServerFn({ method: "POST" })
       if (!row) {
         status = "deleted";
       } else if (row.status !== "active" || new Date(row.expires_at) <= new Date()) {
+        try { await purgeStoragePrefix(supabaseAdmin, claimed); } catch {}
         await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", claimed);
         status = "expired";
       } else {
