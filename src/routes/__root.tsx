@@ -113,11 +113,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "NoTraceChat — Temporary, anonymous messaging" },
       { name: "description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
       { property: "og:title", content: "NoTraceChat — Temporary, anonymous messaging" },
-      { property: "og:description", content: "Temporary messaging without accounts. Share a link, chat anonymously, and let the session disappear." },
+      { property: "og:description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "NoTraceChat — Temporary, anonymous messaging" },
-      { name: "twitter:description", content: "Temporary messaging without accounts. Share a link, chat anonymously, and let the session disappear." },
+      { name: "twitter:description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/4327a5d8-2d45-461a-b435-9ef4890f10dc/id-preview-1a60adc1--60f0dca8-759f-4a43-8c29-5f0a24532505.lovable.app-1782995145463.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/4327a5d8-2d45-461a-b435-9ef4890f10dc/id-preview-1a60adc1--60f0dca8-759f-4a43-8c29-5f0a24532505.lovable.app-1782995145463.png" },
     ],
     links: [
       {
