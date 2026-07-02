@@ -51,7 +51,7 @@ function CreateDashboardPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pinValid = /^\d{6}$/.test(pin);
+  const pinValid = /^\d{8}$/.test(pin);
   const pinsMatch = confirmPin.length === 6 && pin === confirmPin;
   const canSubmit = pinValid && pinsMatch && duration != null && !submitting;
 
