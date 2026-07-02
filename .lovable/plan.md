@@ -1,56 +1,58 @@
-# Mobile-First Redesign Sprint — Execution Plan
+# H4 Fix — Live chat reliability + presence
 
-I'll ship this in small, independently verifiable slices so the app never breaks between turns. Each slice ends with a working build you can review on a phone preview.
+Scope: visitor chat (`/c/:dashboardId/:chatId`) and host dashboard (`/dashboard`). Everything runs on the existing capability-scoped broadcast channels (`chat:<chatId>`, `dash:<dashboardId>`) — no new DB tables, no new server surface except one broadcast on read.
 
-## Foundations (Slice 0 — first turn)
-- Add layout primitives in `src/components/layout/`:
-  - `Screen` (uses `100dvh`, safe-area insets, no horizontal overflow)
-  - `Stack` / `Section` (fluid spacing tokens)
-  - `BottomSheet` wrapper around shadcn `Sheet` for mobile dialogs
-- Add fluid typography + spacing tokens to `src/styles.css` (`clamp()` for h1/h2/body, `--space-*` scale).
-- Add `.no-zoom-input` utility (font-size ≥ 16px) + global `touch-manipulation`.
-- Tighten `MobileNav` to 48px tap targets, active state, safe-area bottom.
+## 1. Presence (who is here)
 
-## Slice 1 — Auth (`/auth`)
-- Vertically centered, full-width form, large logo, 48px inputs, password visibility toggle, full-width Google button, proper `inputMode`/`autoComplete`.
+Use Supabase Realtime `presence` on the `chat:<chatId>` channel.
+- Visitor tracks `{ role: "visitor" }` after subscribe.
+- Host tracks `{ role: "host", convoId }` on the same chat channel when a conversation is selected.
+- Each side derives `peerOnline` from `channel.presenceState()` and shows a green/gray dot in the header (visitor: "Host online / away"; host: "Visitor online / away").
 
-## Slice 2 — Dashboard + Resume List (`/resumes`)
-- Single-column cards with name, updated-at, template, ATS score, AI badge.
-- Sticky search bar, FAB "New Resume", inline quick-action buttons (Open / Duplicate / Export / Delete) — no dropdown menus on mobile.
+## 2. Typing indicator
 
-## Slice 3 — Resume Editor (`/`)
-- Accordion sections (one open at a time), sticky section nav chips, sticky save indicator, large form controls.
-- Editor/Preview tab toggle already exists — polish with smooth transitions.
+Client-to-client broadcast on `chat:<chatId>`, `event: "typing"`, payload `{ role, at }`.
+- Debounced: only send when the composer transitions empty→typing, then throttle to ≤1/2s while typing, and send a `stop` after 3s of inactivity or on send/blur.
+- Receiver shows "…is typing" for 4s max after last event; auto-clears.
 
-## Slice 4 — Resume Preview
-- Fullscreen preview sheet with pinch + double-tap zoom (CSS `touch-action: pinch-zoom`), sticky controls, fit-to-width by default.
+Broadcasting from the client is safe here — topic names are unguessable capability tokens; the visitor cookie / host session already gate who knows them.
 
-## Slice 5 — Templates (`/templates`)
-- Swipeable horizontal snap carousel on mobile (`snap-x snap-mandatory`), full-width previews, tap to select, scroll position preserved.
+## 3. Read receipts
 
-## Slice 6 — AI Resume Tailor (`/ai-resume`)
-- Convert side-by-side panels into 6-step wizard on mobile (Choose Resume → JD → Settings → Generate → Results → Save). Desktop keeps current multi-panel layout via `md:` breakpoints.
-- Sticky step header + bottom primary action.
+Server-side, extend `markConversationRead` to broadcast `{ event: "read", at }` on `chat:<conversationId>` after the DB update.
+- Visitor listens and shows "Seen" under the last visitor message whose `created_at <= at`.
+- Host UI already calls `markConversationRead` on open + on new msg while focused; no client change needed there beyond the existing call.
 
-## Slice 7 — ATS Checker
-- Sticky score summary, collapsible section cards, wrapping keyword chips.
+## 4. Connection state
 
-## Slice 8 — History & Compare
-- Swipe-friendly history cards with inline action bar; comparison stacks vertically on mobile.
+Both routes already read subscribe status; formalize it into a small state machine: `connecting | online | reconnecting | offline`.
+- Track `navigator.onLine` + channel `status` callback.
+- On transition to `online` from anything else, re-run the initial load (`listHostMessages` / `getVisitorChat`) to backfill anything missed while disconnected.
+- Header shows a small pill: green "Live", amber "Reconnecting…", gray "Offline".
 
-## Slice 9 — Dialogs & Forms global pass
-- Convert remaining `Dialog` usages on mobile to bottom sheets via the new primitive.
-- Audit every `<input>`/`<textarea>` for `inputMode`, `autoComplete`, 16px font-size.
+## 5. Offline queue + retry
 
-## Slice 10 — QA + Audit Report
-- Playwright pass at 320, 375, 390, 430, 768 px capturing each route; fix overflow / clipped controls / safe-area issues found.
-- Deliver `MOBILE_AUDIT.md` with pages reviewed, fixes, remaining low-pri items.
+Simple per-tab in-memory queue keyed by conversation:
+- On `handleSend`, always append optimistic message (already done for visitor; add for host).
+- Enqueue `{ clientId, body, attempts }` and call the server fn.
+- Wrap the call in retry-with-backoff (250ms → 500ms → 1s → 2s → 4s, cap 5 attempts) for network / 5xx errors. `RATE_LIMITED`, `CONVERSATION_CLOSED`, `DASHBOARD_EXPIRED`, and `UNAUTHORIZED` are terminal — do not retry.
+- If offline, hold in queue; flush on `online` event or on channel resubscribe.
+- Failed messages after max attempts get a small red retry chip on the bubble; click retries.
+
+Persistence: queue lives in memory only. Privacy-first app; a refresh discards unsent drafts. Do not localStorage message bodies.
 
 ## Technical notes
-- Tailwind v4: use `bg-linear-to-*`, `shrink-0`, `min-w-0`, `grid-cols-[minmax(0,1fr)_auto]` patterns; no `tailwind.config.js`.
-- Reuse existing Zustand store and server functions — no business-logic changes.
-- Keep desktop layouts behind `md:`/`lg:` so this is purely additive at larger breakpoints.
-- No new dependencies expected; if a gesture lib is needed for pinch-zoom I'll use native CSS `touch-action` first.
 
-## What I need from you
-Approve and I'll start with **Slice 0 + Slice 1** in the next turn. After each slice I'll pause briefly so you can sanity-check on your phone before I move to the next.
+Files touched:
+- `src/lib/dashboards.functions.ts` — add `broadcast("read", …)` at the end of `markConversationRead`.
+- `src/lib/chat-transport.ts` (new) — tiny helper: `sendWithRetry(fn, args, isTerminal)` and `TypingSignal` debouncer. Shared by both routes.
+- `src/routes/c.$dashboardId.$chatId.tsx` — presence, typing, read-receipt listener, connection pill, host-optimistic send hookup, retry queue integration.
+- `src/routes/dashboard.tsx` — presence on selected chat channel, typing broadcaster/listener, connection pill, optimistic send + retry for host, keep existing `markConversationRead`.
+
+No DB migration. No new tables. No new server fns beyond the one-line broadcast addition.
+
+## Out of scope (flag if you want)
+
+- Cross-tab / cross-device persistence of the outbox (would need a table).
+- Delivery receipts distinct from read receipts.
+- Presence heartbeats across page reload gaps > Supabase's default presence timeout (~30s).
