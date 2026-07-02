@@ -60,7 +60,7 @@ function CreateDashboardPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const response = await fetch("/api/create-dashboard", {
+      const response = await fetch("/api/public/create-dashboard", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ pin, durationSeconds: duration }),
