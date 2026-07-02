@@ -23,6 +23,7 @@ import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
+import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
@@ -97,6 +98,11 @@ const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
+  id: '/dashboards',
+  path: '/dashboards',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const CDashboardIdRoute = CDashboardIdRouteImport.update({
   id: '/c/$dashboardId',
   path: '/c/$dashboardId',
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin/'
     | '/api/public/health'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin'
     | '/api/public/health'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
     | '/onlyadmin/'
     | '/api/public/health'
@@ -346,6 +358,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminLoginRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/dashboards': {
+      id: '/onlyadmin/dashboards'
+      path: '/dashboards'
+      fullPath: '/onlyadmin/dashboards'
+      preLoaderRoute: typeof OnlyadminDashboardsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/c/$dashboardId': {
       id: '/c/$dashboardId'
       path: '/c/$dashboardId'
@@ -371,11 +390,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface OnlyadminRouteRouteChildren {
+  OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
 }
 
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
+  OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
   OnlyadminLoginRoute: OnlyadminLoginRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
 }
@@ -415,3 +436,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
