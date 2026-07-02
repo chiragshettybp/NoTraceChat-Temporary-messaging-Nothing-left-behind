@@ -675,3 +675,199 @@ export const adminExportConversation = createServerFn({ method: "POST" })
       },
     };
   });
+
+// ============================================================
+// Phase D — Messages & Files Management
+// ============================================================
+
+export const adminListMessages = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        dashboardId: z.string().trim().max(64).optional().nullable(),
+        conversationId: z.string().trim().max(64).optional().nullable(),
+        sender: z.enum(["all", "host", "anon"]).default("all"),
+        hasAttachment: z.boolean().optional(),
+        search: z.string().trim().max(200).optional().nullable(),
+        page: z.number().int().min(1).max(1000).default(1),
+        pageSize: z.number().int().min(1).max(100).default(50),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const from = (data.page - 1) * data.pageSize;
+    const to = from + data.pageSize - 1;
+
+    let q = supabaseAdmin
+      .from("messages")
+      .select(
+        "id, conversation_id, dashboard_id, sender, body, attachment_name, attachment_path, attachment_size, attachment_type, created_at",
+        { count: "exact" },
+      )
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (data.dashboardId) q = q.eq("dashboard_id", data.dashboardId);
+    if (data.conversationId) q = q.eq("conversation_id", data.conversationId);
+    if (data.sender !== "all") q = q.eq("sender", data.sender);
+    if (data.hasAttachment === true) q = q.not("attachment_path", "is", null);
+    if (data.hasAttachment === false) q = q.is("attachment_path", null);
+    if (data.search) q = q.ilike("body", `%${data.search}%`);
+
+    const { data: rows, count, error } = await q;
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], total: count ?? 0 };
+  });
+
+export const adminDeleteMessage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("messages")
+      .select("id, dashboard_id, conversation_id, sender, attachment_path")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    if (before.attachment_path) {
+      await supabaseAdmin.storage.from("chat-files").remove([before.attachment_path]);
+    }
+    const { error } = await supabaseAdmin.from("messages").delete().eq("id", data.id);
+    if (error) return { ok: false as const, error: "DELETE_FAILED" };
+
+    await audit("message.delete", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "message",
+      targetId: data.id,
+      before,
+    });
+    return { ok: true as const };
+  });
+
+export const adminListFiles = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        dashboardId: z.string().trim().max(64).optional().nullable(),
+        conversationId: z.string().trim().max(64).optional().nullable(),
+        search: z.string().trim().max(200).optional().nullable(),
+        page: z.number().int().min(1).max(1000).default(1),
+        pageSize: z.number().int().min(1).max(100).default(50),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const from = (data.page - 1) * data.pageSize;
+    const to = from + data.pageSize - 1;
+
+    let q = supabaseAdmin
+      .from("messages")
+      .select(
+        "id, conversation_id, dashboard_id, sender, attachment_name, attachment_path, attachment_size, attachment_type, created_at",
+        { count: "exact" },
+      )
+      .not("attachment_path", "is", null)
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (data.dashboardId) q = q.eq("dashboard_id", data.dashboardId);
+    if (data.conversationId) q = q.eq("conversation_id", data.conversationId);
+    if (data.search) q = q.ilike("attachment_name", `%${data.search}%`);
+
+    const { data: rows, count, error } = await q;
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+
+    // Compute totals across full filtered set (not just the page).
+    let totalsQ = supabaseAdmin
+      .from("messages")
+      .select("attachment_size")
+      .not("attachment_path", "is", null)
+      .limit(10000);
+    if (data.dashboardId) totalsQ = totalsQ.eq("dashboard_id", data.dashboardId);
+    if (data.conversationId) totalsQ = totalsQ.eq("conversation_id", data.conversationId);
+    if (data.search) totalsQ = totalsQ.ilike("attachment_name", `%${data.search}%`);
+    const { data: sizes } = await totalsQ;
+    const totalBytes = (sizes ?? []).reduce((s, r) => s + (r.attachment_size ?? 0), 0);
+
+    return { ok: true as const, rows: rows ?? [], total: count ?? 0, totalBytes };
+  });
+
+export const adminSignFileDownload = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: msg } = await supabaseAdmin
+      .from("messages")
+      .select("id, attachment_path, attachment_name")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!msg || !msg.attachment_path) return { ok: false as const, error: "NOT_FOUND" };
+
+    const { data: signed, error } = await supabaseAdmin.storage
+      .from("chat-files")
+      .createSignedUrl(msg.attachment_path, 60, {
+        download: msg.attachment_name ?? true,
+      });
+    if (error || !signed) return { ok: false as const, error: "SIGN_FAILED" };
+
+    await audit("file.download", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "message",
+      targetId: msg.id,
+    });
+    return { ok: true as const, url: signed.signedUrl };
+  });
+
+export const adminDeleteFile = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: msg } = await supabaseAdmin
+      .from("messages")
+      .select("id, attachment_path, attachment_name, attachment_size, dashboard_id, conversation_id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!msg || !msg.attachment_path) return { ok: false as const, error: "NOT_FOUND" };
+
+    await supabaseAdmin.storage.from("chat-files").remove([msg.attachment_path]);
+    // Strip attachment metadata but preserve the message body.
+    const { error } = await supabaseAdmin
+      .from("messages")
+      .update({
+        attachment_path: null,
+        attachment_name: null,
+        attachment_size: null,
+        attachment_type: null,
+      })
+      .eq("id", data.id);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+
+    await audit("file.delete", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "message",
+      targetId: msg.id,
+      before: msg,
+    });
+    return { ok: true as const };
+  });
