@@ -36,12 +36,14 @@ function createSupabaseAdminClient() {
   // injected. The app's tables use a capability-token RLS model, so the
   // publishable key is sufficient for standard operations.
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NTC_SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY;
 
   if (!SUPABASE_URL || !key) {
     const missing = [
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!key ? ['SUPABASE_SERVICE_ROLE_KEY or SUPABASE_PUBLISHABLE_KEY'] : []),
+      ...(!key ? ['SUPABASE_SERVICE_ROLE_KEY, NTC_SUPABASE_SERVICE_ROLE_KEY, or SUPABASE_PUBLISHABLE_KEY'] : []),
     ];
     const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
     console.error(`[Supabase] ${message}`);
