@@ -25,6 +25,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings,
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
+  listHostConversations, listHostMessages,
 } from "@/lib/dashboards.functions";
 
 type Convo = {
