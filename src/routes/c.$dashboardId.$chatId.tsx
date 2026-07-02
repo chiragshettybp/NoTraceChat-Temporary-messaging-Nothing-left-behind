@@ -87,6 +87,10 @@ function VisitorChatPage() {
 
   const hostHasReplied = useMemo(() => messages.some((m) => m.sender === "host"), [messages]);
   void hostHasReplied;
+  const lastSeenVisitorId = useMemo(
+    () => lastSeenVisitorIdOf(messages, readAt),
+    [messages, readAt],
+  );
 
   // Initial load (also called on reconnect to backfill)
   const refresh = useCallback(async () => {
