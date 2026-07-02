@@ -14,7 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      dashboards: {
+        Row: {
+          chat_count: number
+          created_at: string
+          dashboard_id: string
+          duration_seconds: number
+          expires_at: string
+          last_activity: string
+          pin_algo: string
+          pin_hash: string
+          pin_salt: string
+          public_chat_code: string
+          settings: Json
+          status: string
+        }
+        Insert: {
+          chat_count?: number
+          created_at?: string
+          dashboard_id: string
+          duration_seconds: number
+          expires_at: string
+          last_activity?: string
+          pin_algo?: string
+          pin_hash: string
+          pin_salt: string
+          public_chat_code: string
+          settings?: Json
+          status?: string
+        }
+        Update: {
+          chat_count?: number
+          created_at?: string
+          dashboard_id?: string
+          duration_seconds?: number
+          expires_at?: string
+          last_activity?: string
+          pin_algo?: string
+          pin_hash?: string
+          pin_salt?: string
+          public_chat_code?: string
+          settings?: Json
+          status?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
