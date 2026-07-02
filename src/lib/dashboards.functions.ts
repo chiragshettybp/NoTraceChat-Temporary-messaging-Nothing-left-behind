@@ -39,7 +39,7 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 200000, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
     keyMaterial,
     256,
   );
@@ -58,7 +58,7 @@ const ALLOWED_DURATIONS = [
 ] as const;
 
 const createSchema = z.object({
-  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
+  pin: z.string().regex(/^\d{8}$/, "PIN must be exactly 8 digits"),
   durationSeconds: z.number().int().refine((v) => (ALLOWED_DURATIONS as readonly number[]).includes(v), {
     message: "Invalid session duration",
   }),
@@ -99,7 +99,7 @@ export const createDashboard = createServerFn({ method: "POST" })
       dashboard_id: dashboardId,
       pin_hash: pinHash,
       pin_salt: saltB64,
-      pin_algo: "pbkdf2-sha256-200000",
+      pin_algo: "pbkdf2-sha256-600000",
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
@@ -115,7 +115,7 @@ export const createDashboard = createServerFn({ method: "POST" })
 
 const unlockSchema = z.object({
   dashboardId: z.string().trim().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/, "Invalid Dashboard ID"),
-  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
+  pin: z.string().regex(/^\d{8}$/, "PIN must be exactly 8 digits"),
 });
 
 const GENERIC_ERROR = "Unable to unlock dashboard. Please verify your Dashboard ID and PIN.";
@@ -538,7 +538,7 @@ export const closeConversation = createServerFn({ method: "POST" })
 
 const endSchema = z.object({
   dashboardId: z.string(),
-  pin: z.string().regex(/^\d{6}$/),
+  pin: z.string().regex(/^\d{8}$/),
 });
 export const endDashboard = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => endSchema.parse(input))

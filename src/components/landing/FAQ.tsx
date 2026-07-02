@@ -8,7 +8,7 @@ const faqs = [
   },
   {
     q: "Do I need an account?",
-    a: "No. There are no accounts, emails, usernames, phone numbers, or passwords. A dashboard is protected by a 6-digit PIN of your choice.",
+    a: "No. There are no accounts, emails, usernames, phone numbers, or passwords. A dashboard is protected by a 8-digit PIN of your choice.",
   },
   {
     q: "How long do chats last?",

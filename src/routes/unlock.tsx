@@ -18,7 +18,7 @@ export const Route = createFileRoute("/unlock")({
   head: () => ({
     meta: [
       { title: "Unlock Dashboard — NoTraceChat" },
-      { name: "description", content: "Return to your active temporary dashboard using your Dashboard ID and 6-digit PIN." },
+      { name: "description", content: "Return to your active temporary dashboard using your Dashboard ID and 8-digit PIN." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -38,7 +38,7 @@ function UnlockPage() {
   const idTrimmed = dashboardId.trim();
   const idValid = ID_REGEX.test(idTrimmed);
   const idInvalidShown = dashboardId.length > 0 && !idValid;
-  const pinValid = /^\d{6}$/.test(pin);
+  const pinValid = /^\d{8}$/.test(pin);
   const canSubmit = idValid && pinValid && !submitting;
 
   async function onSubmit(e: React.FormEvent) {
@@ -68,7 +68,7 @@ function UnlockPage() {
             Unlock Existing Dashboard
           </h1>
           <p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground sm:text-base">
-            Return to your active temporary dashboard using your Dashboard ID and your 6-digit PIN. No account required.
+            Return to your active temporary dashboard using your Dashboard ID and your 8-digit PIN. No account required.
           </p>
         </div>
 
@@ -104,7 +104,7 @@ function UnlockPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="pin">6-digit PIN</Label>
+                  <Label htmlFor="pin">8-digit PIN</Label>
                   <button
                     type="button"
                     onClick={() => setShowPin((v) => !v)}
@@ -117,14 +117,14 @@ function UnlockPage() {
                 </div>
                 <InputOTP
                   id="pin"
-                  maxLength={6}
+                  maxLength={8}
                   value={pin}
-                  onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 8))}
                   inputMode="numeric"
                   pattern="[0-9]*"
                 >
-                  <InputOTPGroup className="w-full justify-between gap-2">
-                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <InputOTPGroup className="w-full justify-between gap-1.5">
+                    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                       <div key={i} className="relative flex-1">
                         <InputOTPSlot index={i} className="h-12 w-full text-lg" />
                         {!showPin && i < pin.length && (

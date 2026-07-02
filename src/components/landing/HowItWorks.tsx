@@ -6,7 +6,7 @@ const steps = [
     icon: LayoutDashboard,
     tint: "tint-indigo",
     title: "Create Dashboard",
-    body: "Choose a lifetime and a 6-digit PIN. Your temporary dashboard is ready in seconds.",
+    body: "Choose a lifetime and a 8-digit PIN. Your temporary dashboard is ready in seconds.",
   },
   {
     icon: Link2,

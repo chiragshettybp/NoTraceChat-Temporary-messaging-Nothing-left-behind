@@ -51,7 +51,7 @@ function CreateDashboardPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pinValid = /^\d{6}$/.test(pin);
+  const pinValid = /^\d{8}$/.test(pin);
   const pinsMatch = confirmPin.length === 6 && pin === confirmPin;
   const canSubmit = pinValid && pinsMatch && duration != null && !submitting;
 
@@ -89,7 +89,7 @@ function CreateDashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-primary" />
-              Set your 6-digit PIN
+              Set your 8-digit PIN
             </CardTitle>
             <CardDescription>
               The PIN protects your dashboard. It is hashed before storage — we never see it.
@@ -209,14 +209,14 @@ function PinField({
   return (
     <InputOTP
       id={id}
-      maxLength={6}
+      maxLength={8}
       value={value}
-      onChange={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))}
+      onChange={(v) => onChange(v.replace(/\D/g, "").slice(0, 8))}
       inputMode="numeric"
       pattern="[0-9]*"
     >
-      <InputOTPGroup className="w-full justify-between gap-2">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
+      <InputOTPGroup className="w-full justify-between gap-1.5">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
           <MaskedSlot key={i} index={i} masked={masked} hasValue={i < value.length} />
         ))}
       </InputOTPGroup>
