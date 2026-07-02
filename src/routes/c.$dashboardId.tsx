@@ -1,10 +1,12 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Loader2, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { startVisitorChat } from "@/lib/dashboards.functions";
+import { getDashboardPublicMeta, startVisitorChat } from "@/lib/dashboards.functions";
+
 
 const VISITOR_CHATS_KEY = "ntc_visitor_chats";
 const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-zABCDEFGHJKLMNPQRSTUVWXYZ23456789]{1,64}$/;
@@ -40,10 +42,28 @@ function VisitorRouteShell() {
 function VisitorEntryPage() {
   const { dashboardId } = Route.useParams();
   const navigate = useNavigate();
+  const fetchMeta = useServerFn(getDashboardPublicMeta);
 
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState(LOADING_MESSAGES[0]);
   const [error, setError] = useState<string | null>(null);
+  const [companyName, setCompanyName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const code = dashboardId.trim();
+        if (!SAFE_CODE.test(code)) return;
+        const res = await fetchMeta({ data: { codeOrId: code } });
+        if (!cancelled) setCompanyName(res.companyName);
+      } catch {
+        /* non-fatal — fall back to default copy */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [dashboardId, fetchMeta]);
+
 
   function saveVisitorChat(realDashboardId: string, chatId: string) {
     try {
@@ -100,10 +120,13 @@ function VisitorEntryPage() {
         <div className="mb-5 ds-tile tint-indigo h-12 w-12">
           <MessageSquare className="h-5 w-5 text-white" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Start anonymous chat</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          {companyName ? `Start Chatting with ${companyName}` : "Start Chatting"}
+        </h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          Open a private conversation with the host. No account or installation required.
+          Contact us for any orders, messages, or help.
         </p>
+
 
         {error && (
           <Alert variant="destructive" className="mt-6 text-left">
