@@ -9,7 +9,7 @@ const points = [
   "Temporary sessions",
   "Automatic expiration",
   "Minimal stored information",
-  "6-digit PIN access only",
+  "8-digit PIN access only",
 ];
 
 export function PrivacySection() {
