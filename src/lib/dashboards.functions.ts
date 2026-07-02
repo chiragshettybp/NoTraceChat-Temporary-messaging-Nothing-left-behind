@@ -469,13 +469,17 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 20) throw new Error("RATE_LIMITED");
 
-    const { error } = await supabaseAdmin.from("messages").insert({
-      conversation_id: conversation.id,
-      dashboard_id: data.dashboardId,
-      sender: "visitor",
-      body: data.body,
-    });
-    if (error) throw new Error("Failed to send message");
+    const { data: inserted, error } = await supabaseAdmin
+      .from("messages")
+      .insert({
+        conversation_id: conversation.id,
+        dashboard_id: data.dashboardId,
+        sender: "visitor",
+        body: data.body,
+      })
+      .select("id, conversation_id, sender, body, created_at")
+      .single();
+    if (error || !inserted) throw new Error("Failed to send message");
 
     const now = new Date().toISOString();
     // Fetch current unread and increment
@@ -484,14 +488,25 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       .select("unread_host")
       .eq("id", conversation.id)
       .maybeSingle();
+    const newUnread = (current?.unread_host ?? 0) + 1;
     await supabaseAdmin
       .from("conversations")
-      .update({ last_activity: now, unread_host: (current?.unread_host ?? 0) + 1 })
+      .update({ last_activity: now, unread_host: newUnread })
       .eq("id", conversation.id);
     await supabaseAdmin
       .from("dashboards")
       .update({ last_activity: now })
       .eq("dashboard_id", data.dashboardId);
+
+    await Promise.all([
+      broadcast(`dash:${data.dashboardId}`, "msg", inserted),
+      broadcast(`chat:${conversation.id}`, "msg", inserted),
+      broadcast(`dash:${data.dashboardId}`, "convo-update", {
+        id: conversation.id,
+        last_activity: now,
+        unread_host: newUnread,
+      }),
+    ]);
     return { ok: true };
   });
 
