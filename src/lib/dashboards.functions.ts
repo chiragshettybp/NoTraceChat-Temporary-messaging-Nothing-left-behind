@@ -128,6 +128,7 @@ export const createDashboard = createServerFn({ method: "POST" })
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
+      company_name: data.companyName?.trim() ? data.companyName.trim() : null,
     });
 
 
