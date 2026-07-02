@@ -74,73 +74,8 @@ function VisitorEntryPage() {
         return;
       }
 
-      // 1. Validate dashboard is active + not expired.
-      // The param may be either the internal dashboard_id or the 6-char public_chat_code.
-      const { data: dashboard, error: dErr } = await supabase
-        .from("dashboards")
-        .select("dashboard_id, expires_at, status, chat_count, public_chat_code")
-        .or(`dashboard_id.eq.${code},public_chat_code.eq.${code.toUpperCase()}`)
-        .maybeSingle();
-      if (dErr) throw dErr;
-      if (!dashboard) {
-        navigate({ to: "/expired" });
-        return;
-      }
-      if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
-        navigate({ to: "/expired" });
-        return;
-      }
-      const realDashboardId = dashboard.dashboard_id;
-
-      // 2. Create a conversation. Keep this direct and simple: if a number collides,
-      // try the next number and never leave the visitor stuck on the loading state.
-      const { data: existing } = await supabase
-        .from("conversations")
-        .select("anon_number")
-        .eq("dashboard_id", realDashboardId)
-        .order("anon_number", { ascending: false })
-        .limit(1);
-
-      const nextBase = (existing?.[0]?.anon_number ?? 0) + 1;
-      let chatId = "";
-      let anonNumber = nextBase;
-      for (let attempt = 0; attempt < 10; attempt++) {
-        anonNumber = nextBase + attempt;
-        const { data: created, error: iErr } = await supabase
-          .from("conversations")
-          .insert({
-            dashboard_id: realDashboardId,
-            anon_number: anonNumber,
-            status: "active",
-            unread_host: 0,
-          })
-          .select("id")
-          .single();
-        if (!iErr && created) {
-          chatId = created.id;
-          break;
-        }
-        if (iErr?.code !== "23505") throw iErr;
-      }
-      if (!chatId) throw new Error("Could not create conversation");
-
-      // 3. Bump dashboard activity (best effort)
-      const now = new Date().toISOString();
-      await supabase
-        .from("dashboards")
-        .update({
-          chat_count: (dashboard.chat_count ?? 0) + 1,
-          last_activity: now,
-        })
-        .eq("dashboard_id", realDashboardId);
-
-      await broadcastOnce(supabase, `dash:${realDashboardId}`, "convo-new", {
-        id: chatId,
-        anon_number: anonNumber,
-        status: "active",
-        unread_host: 0,
-        last_activity: now,
-        created_at: now,
+      const { dashboardId: realDashboardId, chatId } = await startVisitorChat({
+        data: { codeOrId: code },
       });
 
       saveVisitorChat(realDashboardId, chatId);
