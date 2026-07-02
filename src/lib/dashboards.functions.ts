@@ -404,6 +404,7 @@ export const getVisitorChat = createServerFn({ method: "POST" })
     return {
       dashboardId: dashboard.dashboard_id,
       expiresAt: dashboard.expires_at,
+      companyName: dashboard.company_name ?? null,
       conversation: {
         id: conversation.id,
         anonNumber: conversation.anon_number,
