@@ -60,6 +60,8 @@ function DashboardPage() {
   const router = useRouter();
   const getMyId = useServerFn(getMyDashboardId);
   const getMeta = useServerFn(getHostDashboard);
+  const listConvos = useServerFn(listHostConversations);
+  const listMsgs = useServerFn(listHostMessages);
 
   const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
