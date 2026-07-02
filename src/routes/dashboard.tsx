@@ -45,6 +45,21 @@ type Msg = {
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
 
+// Realtime inserts can arrive out of order; sort by (created_at, id) so
+// millisecond collisions resolve deterministically.
+function sortMsgs(list: Msg[]): Msg[] {
+  return [...list].sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+function upsertMsg(prev: Msg[], m: Msg): Msg[] {
+  if (prev.some((x) => x.id === m.id)) {
+    return sortMsgs(prev.map((x) => (x.id === m.id ? m : x)));
+  }
+  return sortMsgs([...prev, m]);
+}
+
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
@@ -116,7 +131,7 @@ function DashboardPage() {
       .channel(`dash:${dashboardId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setMessages((prev) => (m.conversation_id === undefined ? prev : upsertMsg(prev, m)));
       })
       .on("broadcast", { event: "convo-new" }, ({ payload }) => {
         const c = payload as Convo;
@@ -155,7 +170,7 @@ function DashboardPage() {
     }
     let alive = true;
     listMsgs({ data: { dashboardId, conversationId: selectedId } })
-      .then((r) => { if (alive) setMessages((r.messages as Msg[]) ?? []); })
+      .then((r) => { if (alive) setMessages(sortMsgs((r.messages as Msg[]) ?? [])); })
       .catch(() => {});
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
@@ -541,7 +556,7 @@ function ConversationPanel({
     if (!trimmed || sending) return;
     setSending(true);
     try {
-      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed } });
+      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed, clientId: crypto.randomUUID() } });
       setBody("");
     } catch { /* noop */ } finally {
       setSending(false);

@@ -23,6 +23,22 @@ export const Route = createFileRoute("/c/$dashboardId/$chatId")({
 });
 
 type Msg = { id: string; sender: string; body: string; created_at: string };
+
+// Realtime inserts can arrive out of order; sort by (created_at, id) so
+// millisecond collisions resolve deterministically across host + visitor.
+function sortMsgs(list: Msg[]): Msg[] {
+  return [...list].sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+function upsertMsg(prev: Msg[], m: Msg): Msg[] {
+  if (prev.some((x) => x.id === m.id)) {
+    // Replace optimistic placeholder with server row (keeps server created_at).
+    return sortMsgs(prev.map((x) => (x.id === m.id ? m : x)));
+  }
+  return sortMsgs([...prev, m]);
+}
 type Phase =
   | "connecting"
   | "waiting"
@@ -72,7 +88,7 @@ function VisitorChatPage() {
   const refresh = useCallback(async () => {
     try {
       const res = await loadChat({ data: { dashboardId, chatId } });
-      setMessages(res.messages as Msg[]);
+      setMessages(sortMsgs(res.messages as Msg[]));
       setAnonNumber(res.conversation.anonNumber);
       setExpiresAt(res.expiresAt);
       if (res.conversation.status !== "active") {
@@ -101,7 +117,7 @@ function VisitorChatPage() {
       .channel(`chat:${chatId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setMessages((prev) => upsertMsg(prev, m));
         if (m.sender === "host") setPhase("active");
       })
       .on("broadcast", { event: "convo-closed" }, () => setPhase("closed"))
@@ -130,10 +146,21 @@ function VisitorChatPage() {
     const text = body.trim();
     if (!text || sending || phase === "closed" || phase === "expired") return;
     setSending(true);
+    const clientId = crypto.randomUUID();
+    const optimistic: Msg = {
+      id: clientId,
+      sender: "visitor",
+      body: text,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => upsertMsg(prev, optimistic));
+    setBody("");
     try {
-      await sendMsg({ data: { dashboardId, chatId, body: text } });
-      setBody("");
+      await sendMsg({ data: { dashboardId, chatId, body: text, clientId } });
     } catch (e) {
+      // Roll back optimistic entry on failure.
+      setMessages((prev) => prev.filter((x) => x.id !== clientId));
+      setBody(text);
       const msg = e instanceof Error ? e.message : "";
       if (msg === "CONVERSATION_CLOSED") setPhase("closed");
       else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");

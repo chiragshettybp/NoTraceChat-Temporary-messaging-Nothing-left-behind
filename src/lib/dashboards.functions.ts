@@ -449,6 +449,7 @@ const sendVisitorSchema = z.object({
   dashboardId: z.string(),
   chatId: z.string().uuid(),
   body: z.string().trim().min(1).max(4000),
+  clientId: z.string().uuid(),
 });
 export const sendVisitorMessage = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => sendVisitorSchema.parse(input))
@@ -469,17 +470,23 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 20) throw new Error("RATE_LIMITED");
 
+    // Client-provided id enables idempotent retries + dedupe against realtime echo.
     const { data: inserted, error } = await supabaseAdmin
       .from("messages")
-      .insert({
-        conversation_id: conversation.id,
-        dashboard_id: data.dashboardId,
-        sender: "visitor",
-        body: data.body,
-      })
+      .upsert(
+        {
+          id: data.clientId,
+          conversation_id: conversation.id,
+          dashboard_id: data.dashboardId,
+          sender: "visitor",
+          body: data.body,
+        },
+        { onConflict: "id", ignoreDuplicates: true },
+      )
       .select("id, conversation_id, sender, body, created_at")
-      .single();
-    if (error || !inserted) throw new Error("Failed to send message");
+      .maybeSingle();
+    if (error) throw new Error("Failed to send message");
+    if (!inserted) return { ok: true }; // duplicate retry — no-op
 
     const now = new Date().toISOString();
     // Fetch current unread and increment
@@ -582,6 +589,7 @@ const sendMsgSchema = z.object({
   dashboardId: z.string(),
   conversationId: z.string().uuid(),
   body: z.string().trim().min(1).max(4000),
+  clientId: z.string().uuid(),
 });
 export const sendHostMessage = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => sendMsgSchema.parse(input))
@@ -605,17 +613,23 @@ export const sendHostMessage = createServerFn({ method: "POST" })
       .gte("created_at", since);
     if ((count ?? 0) >= 30) throw new Error("RATE_LIMITED");
 
+    // Client-provided id enables idempotent retries + dedupe against realtime echo.
     const { data: inserted, error } = await supabaseAdmin
       .from("messages")
-      .insert({
-        conversation_id: data.conversationId,
-        dashboard_id: data.dashboardId,
-        sender: "host",
-        body: data.body,
-      })
+      .upsert(
+        {
+          id: data.clientId,
+          conversation_id: data.conversationId,
+          dashboard_id: data.dashboardId,
+          sender: "host",
+          body: data.body,
+        },
+        { onConflict: "id", ignoreDuplicates: true },
+      )
       .select("id, conversation_id, sender, body, created_at")
-      .single();
-    if (error || !inserted) throw new Error("Failed to send message");
+      .maybeSingle();
+    if (error) throw new Error("Failed to send message");
+    if (!inserted) return { ok: true };
 
     const now = new Date().toISOString();
     await supabaseAdmin
