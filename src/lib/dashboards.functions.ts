@@ -280,7 +280,7 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     const codeUpper = data.codeOrId.toUpperCase();
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
-      .select("dashboard_id, expires_at, status, chat_count")
+      .select("dashboard_id, expires_at, status, chat_count, company_name")
       .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
       .maybeSingle();
 
