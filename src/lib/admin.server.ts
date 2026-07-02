@@ -2,7 +2,7 @@
 // Never import from client bundles (route files or *.functions.ts modules load
 // this only inside handler bodies).
 
-import { getCookie, setCookie, useSession } from "@tanstack/react-start/server";
+import { useSession } from "@tanstack/react-start/server";
 
 const ADMIN_COOKIE_NAME = "ntc_admin";
 const ADMIN_SESSION_TTL_SECONDS = 60 * 30; // 30 min sliding
