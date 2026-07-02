@@ -71,7 +71,7 @@ async function pbkdf2(pin: string, saltB64: string): Promise<string> {
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: PIN_ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: salt as BufferSource, iterations: PIN_ITERATIONS, hash: "SHA-256" },
     km,
     256,
   );
