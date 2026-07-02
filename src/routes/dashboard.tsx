@@ -56,7 +56,8 @@ type Msg = {
   attachment_size: number | null;
   created_at: string;
 };
-type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
+type MetaResult = Awaited<ReturnType<typeof getHostDashboard>>;
+type Meta = Extract<MetaResult, { dashboardId: string }>;
 const HOST_DASHBOARD_KEY = "ntc_host_dashboard_id";
 
 // Realtime inserts can arrive out of order; sort by (created_at, id) so
