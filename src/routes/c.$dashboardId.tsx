@@ -120,10 +120,13 @@ function VisitorEntryPage() {
         <div className="mb-5 ds-tile tint-indigo h-12 w-12">
           <MessageSquare className="h-5 w-5 text-white" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Start anonymous chat</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          {companyName ? `Start Chatting with ${companyName}` : "Start Chatting"}
+        </h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          Open a private conversation with the host. No account or installation required.
+          Contact us for any orders, messages, or help.
         </p>
+
 
         {error && (
           <Alert variant="destructive" className="mt-6 text-left">
