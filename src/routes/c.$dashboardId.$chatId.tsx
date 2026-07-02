@@ -342,33 +342,24 @@ function VisitorChatPage() {
   const attemptSend = useCallback(
     async (clientId: string, text: string, attachment?: AttachmentDraft | null) => {
       try {
-        const { data: inserted, error } = await supabase
-          .from("messages")
-          .upsert(
-            {
-              id: clientId,
-              conversation_id: chatId,
-              dashboard_id: dashboardId,
-              sender: "visitor",
-              body: text,
-              attachment_path: attachment?.attachment_path ?? null,
-              attachment_name: attachment?.attachment_name ?? null,
-              attachment_type: attachment?.attachment_type ?? null,
-              attachment_size: attachment?.attachment_size ?? null,
-            },
-            { onConflict: "id", ignoreDuplicates: true },
-          )
-          .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
-          .maybeSingle();
-        if (error) throw error;
-        // Bump conversation activity (best effort)
+        await sendVisitorMessage({
+          data: {
+            dashboardId,
+            chatId,
+            body: text,
+            clientId,
+            attachment: attachment
+              ? {
+                  attachment_path: attachment.attachment_path ?? "",
+                  attachment_name: attachment.attachment_name ?? "",
+                  attachment_type: attachment.attachment_type ?? null,
+                  attachment_size: attachment.attachment_size ?? null,
+                }
+              : null,
+          },
+        });
         const now = new Date().toISOString();
-        await supabase
-          .from("conversations")
-          .update({ last_activity: now })
-          .eq("id", chatId);
-        // Broadcast to host channel so realtime UIs update immediately
-        const payload: Msg = inserted ?? {
+        const payload: Msg = {
           id: clientId,
           conversation_id: chatId,
           sender: "visitor",
@@ -384,11 +375,6 @@ function VisitorChatPage() {
           type: "broadcast",
           event: "msg",
           payload,
-        });
-        await broadcastOnce(supabase, `dash:${dashboardId}`, "msg", payload);
-        await broadcastOnce(supabase, `dash:${dashboardId}`, "convo-update", {
-          id: chatId,
-          last_activity: now,
         });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
