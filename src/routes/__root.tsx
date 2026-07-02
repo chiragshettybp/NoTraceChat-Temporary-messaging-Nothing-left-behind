@@ -13,26 +13,59 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
+  const canGoBack = typeof window !== "undefined" && window.history.length > 1;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+    <div className="flex min-h-dvh flex-col bg-background">
+      <main className="flex flex-1 items-center justify-center px-4 py-16">
+        <div className="w-full max-w-lg text-center">
+          <div
+            className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-muted/30 ring-1 ring-border/60"
+            aria-hidden="true"
           >
-            Go home
-          </Link>
+            <span className="text-2xl font-semibold tracking-tight text-muted-foreground">404</span>
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Page not found</h1>
+          <p className="mx-auto mt-3 max-w-md text-balance text-sm text-muted-foreground">
+            The page you're looking for doesn't exist or may have been removed. If you followed a
+            dashboard link, it may have already expired.
+          </p>
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              to="/"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 sm:min-w-[160px]"
+            >
+              Go home
+            </Link>
+            <Link
+              to="/create"
+              className="inline-flex h-11 items-center justify-center rounded-full border border-input bg-background px-5 text-sm font-medium text-foreground transition-colors hover:bg-accent sm:min-w-[180px]"
+            >
+              Create Dashboard
+            </Link>
+            <Link
+              to="/unlock"
+              className="inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium text-foreground transition-colors hover:bg-accent sm:min-w-[160px]"
+            >
+              Unlock Dashboard
+            </Link>
+          </div>
+          {canGoBack ? (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => window.history.back()}
+                className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                Go back
+              </button>
+            </div>
+          ) : null}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
+
 
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
