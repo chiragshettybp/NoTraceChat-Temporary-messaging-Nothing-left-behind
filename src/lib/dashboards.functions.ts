@@ -385,7 +385,7 @@ export const getVisitorChat = createServerFn({ method: "POST" })
     );
     const { data: messages } = await supabaseAdmin
       .from("messages")
-      .select("id, sender, body, created_at")
+      .select("id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
       .eq("conversation_id", conversation.id)
       .order("created_at", { ascending: true })
       .limit(500);
@@ -404,8 +404,16 @@ export const getVisitorChat = createServerFn({ method: "POST" })
 const sendVisitorSchema = z.object({
   dashboardId: z.string(),
   chatId: z.string().uuid(),
-  body: z.string().trim().min(1).max(4000),
+  body: z.string().trim().max(4000),
   clientId: z.string().uuid(),
+  attachment: z.object({
+    attachment_path: z.string().min(1).max(1024),
+    attachment_name: z.string().min(1).max(255),
+    attachment_type: z.string().max(255).nullable().optional(),
+    attachment_size: z.number().int().nonnegative().max(10 * 1024 * 1024).nullable().optional(),
+  }).nullable().optional(),
+}).refine((v) => v.body.length > 0 || Boolean(v.attachment?.attachment_path), {
+  message: "Message or file is required",
 });
 export const sendVisitorMessage = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => sendVisitorSchema.parse(input))
@@ -436,10 +444,14 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
           dashboard_id: data.dashboardId,
           sender: "visitor",
           body: data.body,
+          attachment_path: data.attachment?.attachment_path ?? null,
+          attachment_name: data.attachment?.attachment_name ?? null,
+          attachment_type: data.attachment?.attachment_type ?? null,
+          attachment_size: data.attachment?.attachment_size ?? null,
         },
         { onConflict: "id", ignoreDuplicates: true },
       )
-      .select("id, conversation_id, sender, body, created_at")
+      .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
       .maybeSingle();
     if (error) throw new Error("Failed to send message");
     if (!inserted) return { ok: true }; // duplicate retry — no-op
@@ -535,8 +547,16 @@ export const updateDashboardSettings = createServerFn({ method: "POST" })
 const sendMsgSchema = z.object({
   dashboardId: z.string(),
   conversationId: z.string().uuid(),
-  body: z.string().trim().min(1).max(4000),
+  body: z.string().trim().max(4000),
   clientId: z.string().uuid(),
+  attachment: z.object({
+    attachment_path: z.string().min(1).max(1024),
+    attachment_name: z.string().min(1).max(255),
+    attachment_type: z.string().max(255).nullable().optional(),
+    attachment_size: z.number().int().nonnegative().max(10 * 1024 * 1024).nullable().optional(),
+  }).nullable().optional(),
+}).refine((v) => v.body.length > 0 || Boolean(v.attachment?.attachment_path), {
+  message: "Message or file is required",
 });
 export const sendHostMessage = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => sendMsgSchema.parse(input))
@@ -570,10 +590,14 @@ export const sendHostMessage = createServerFn({ method: "POST" })
           dashboard_id: data.dashboardId,
           sender: "host",
           body: data.body,
+          attachment_path: data.attachment?.attachment_path ?? null,
+          attachment_name: data.attachment?.attachment_name ?? null,
+          attachment_type: data.attachment?.attachment_type ?? null,
+          attachment_size: data.attachment?.attachment_size ?? null,
         },
         { onConflict: "id", ignoreDuplicates: true },
       )
-      .select("id, conversation_id, sender, body, created_at")
+      .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
       .maybeSingle();
     if (error) throw new Error("Failed to send message");
     if (!inserted) return { ok: true };
@@ -714,7 +738,7 @@ export const listHostMessages = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await requireHostSession(data.dashboardId);
     const { data: rows } = await supabaseAdmin
       .from("messages")
-      .select("id, conversation_id, sender, body, created_at")
+      .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
       .eq("dashboard_id", data.dashboardId)
       .eq("conversation_id", data.conversationId)
       .order("created_at", { ascending: true })
