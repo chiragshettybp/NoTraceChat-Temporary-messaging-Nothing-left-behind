@@ -373,6 +373,15 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     const nextChats = { ...(session.data?.chats ?? {}), [dashboard.dashboard_id]: created.id };
     await session.update({ chats: nextChats });
 
+    await broadcast(`dash:${dashboard.dashboard_id}`, "convo-new", {
+      id: created.id,
+      anon_number: anonNumber,
+      status: "active",
+      unread_host: 0,
+      last_activity: now.toISOString(),
+      created_at: now.toISOString(),
+    });
+
     return { dashboardId: dashboard.dashboard_id, chatId: created.id };
   });
 
