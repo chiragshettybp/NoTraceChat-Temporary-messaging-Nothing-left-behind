@@ -52,10 +52,10 @@ function CreateDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const pinValid = /^\d{8}$/.test(pin);
-  const pinsMatch = confirmPin.length === 6 && pin === confirmPin;
+  const pinsMatch = confirmPin.length === 8 && pin === confirmPin;
   const canSubmit = pinValid && pinsMatch && duration != null && !submitting;
 
-  const pinMismatchShown = confirmPin.length === 6 && !pinsMatch;
+  const pinMismatchShown = confirmPin.length === 8 && !pinsMatch;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
