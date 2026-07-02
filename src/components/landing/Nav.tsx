@@ -16,9 +16,9 @@ export function Nav() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 safe-top">
-      <div className="mx-auto max-w-6xl px-4 pt-3">
-        <nav className="lg-material flex h-14 items-center justify-between px-3 sm:px-4">
+    <header className="sticky top-0 z-40 safe-top border-b border-white/10 bg-background/80 backdrop-blur-xl">
+      <div className="w-full px-4 sm:px-6">
+        <nav className="flex h-14 items-center justify-between">
           <Link to="/" className="flex items-center gap-2 press-scale">
             <span className="ds-tile tint-indigo">
               <ShieldCheck className="h-4 w-4 text-white" />
