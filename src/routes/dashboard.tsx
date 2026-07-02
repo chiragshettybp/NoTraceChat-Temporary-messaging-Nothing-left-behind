@@ -728,6 +728,7 @@ function ConversationPanel({
   const [body, setBody] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -742,25 +743,37 @@ function ConversationPanel({
     if (convo.unread_host > 0) markRead({ data: { dashboardId, conversationId: convo.id } }).catch(() => {});
   }, [convo.id, convo.unread_host, dashboardId, markRead]);
 
-  function doSend() {
+  async function doSend() {
     const trimmed = body.trim();
-    if (!trimmed && !file) return;
+    if ((!trimmed && !file) || sending) return;
     typing.stop();
-    setBody("");
-    setFile(null);
-    setFileError(null);
-    onSend(trimmed, file);
+    setSending(true);
+    const pendingFile = file;
+    try {
+      await onSend(trimmed, pendingFile);
+      setBody("");
+      setFile(null);
+      setFileError(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      console.error("host send failed", e);
+      setFileError("File upload failed. Please try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   function onFilePick(next: File | null) {
     setFileError(null);
     if (!next) {
       setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
     if (next.size > MAX_CHAT_FILE_BYTES) {
       setFile(null);
       setFileError("File is too large. Maximum size is 10 MB.");
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
     setFile(next);
@@ -887,15 +900,16 @@ function ConversationPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                doSend();
+                void doSend();
               }
             }}
             placeholder="Reply to Anonymous…"
             rows={1}
             className="max-h-40 min-h-[44px] resize-none"
+            disabled={sending}
           />
-          <Button onClick={doSend} disabled={!body.trim() && !file} size="icon" className="h-11 w-11 shrink-0">
-            <Send className="h-4 w-4" />
+          <Button onClick={() => void doSend()} disabled={(!body.trim() && !file) || sending} size="icon" className="h-11 w-11 shrink-0">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
       </div>
