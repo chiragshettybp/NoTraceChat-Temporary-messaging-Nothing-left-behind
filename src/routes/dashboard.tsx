@@ -28,7 +28,7 @@ import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings,
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
-  listHostConversations, listHostMessages,
+  listHostConversations, listHostMessages, ensureChatFilesBucket,
 } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
@@ -101,6 +101,7 @@ function DashboardPage() {
   const getMeta = useServerFn(getHostDashboard);
   const listConvos = useServerFn(listHostConversations);
   const listMsgs = useServerFn(listHostMessages);
+  const ensureFiles = useServerFn(ensureChatFilesBucket);
 
   const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -310,6 +311,7 @@ function DashboardPage() {
       const clientId = crypto.randomUUID();
       let attachment: AttachmentDraft | null = null;
       if (file) {
+        await ensureFiles();
         attachment = await uploadChatFile({ dashboardId, conversationId, sender: "host", file });
       }
       const optimistic: Msg = {
@@ -326,7 +328,7 @@ function DashboardPage() {
       setMessages((prev) => upsertMsg(prev, optimistic));
       await attemptHostSend(conversationId, clientId, text, attachment);
     },
-    [attemptHostSend, dashboardId],
+    [attemptHostSend, dashboardId, ensureFiles],
   );
 
   const retryHostMessage = useCallback(
