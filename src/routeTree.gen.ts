@@ -15,10 +15,10 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as ExpiredRouteImport } from './routes/expired'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardDashboardIdRouteImport } from './routes/dashboard.$dashboardId'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 
@@ -52,6 +52,11 @@ const ExpiredRoute = ExpiredRouteImport.update({
   path: '/expired',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreateRoute = CreateRouteImport.update({
   id: '/create',
   path: '/create',
@@ -65,11 +70,6 @@ const AboutRoute = AboutRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardDashboardIdRoute = DashboardDashboardIdRouteImport.update({
-  id: '/dashboard/$dashboardId',
-  path: '/dashboard/$dashboardId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CDashboardIdRoute = CDashboardIdRouteImport.update({
@@ -87,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/create': typeof CreateRoute
+  '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
@@ -94,13 +95,13 @@ export interface FileRoutesByFullPath {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
-  '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/create': typeof CreateRoute
+  '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
@@ -108,7 +109,6 @@ export interface FileRoutesByTo {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
-  '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesById {
@@ -116,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/create': typeof CreateRoute
+  '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
@@ -123,7 +124,6 @@ export interface FileRoutesById {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
-  '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRouteTypes {
@@ -132,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/create'
+    | '/dashboard'
     | '/expired'
     | '/join'
     | '/privacy'
@@ -139,13 +140,13 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
-    | '/dashboard/$dashboardId'
     | '/c/$dashboardId/$chatId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/create'
+    | '/dashboard'
     | '/expired'
     | '/join'
     | '/privacy'
@@ -153,13 +154,13 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
-    | '/dashboard/$dashboardId'
     | '/c/$dashboardId/$chatId'
   id:
     | '__root__'
     | '/'
     | '/about'
     | '/create'
+    | '/dashboard'
     | '/expired'
     | '/join'
     | '/privacy'
@@ -167,7 +168,6 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
-    | '/dashboard/$dashboardId'
     | '/c/$dashboardId/$chatId'
   fileRoutesById: FileRoutesById
 }
@@ -175,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   CreateRoute: typeof CreateRoute
+  DashboardRoute: typeof DashboardRoute
   ExpiredRoute: typeof ExpiredRoute
   JoinRoute: typeof JoinRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -182,7 +183,6 @@ export interface RootRouteChildren {
   UiRoute: typeof UiRoute
   UnlockRoute: typeof UnlockRoute
   CDashboardIdRoute: typeof CDashboardIdRouteWithChildren
-  DashboardDashboardIdRoute: typeof DashboardDashboardIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -229,6 +229,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExpiredRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/create': {
       id: '/create'
       path: '/create'
@@ -248,13 +255,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dashboard/$dashboardId': {
-      id: '/dashboard/$dashboardId'
-      path: '/dashboard/$dashboardId'
-      fullPath: '/dashboard/$dashboardId'
-      preLoaderRoute: typeof DashboardDashboardIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/c/$dashboardId': {
@@ -290,6 +290,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   CreateRoute: CreateRoute,
+  DashboardRoute: DashboardRoute,
   ExpiredRoute: ExpiredRoute,
   JoinRoute: JoinRoute,
   PrivacyRoute: PrivacyRoute,
@@ -297,7 +298,6 @@ const rootRouteChildren: RootRouteChildren = {
   UiRoute: UiRoute,
   UnlockRoute: UnlockRoute,
   CDashboardIdRoute: CDashboardIdRouteWithChildren,
-  DashboardDashboardIdRoute: DashboardDashboardIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

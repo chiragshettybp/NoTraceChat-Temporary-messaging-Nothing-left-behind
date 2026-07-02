@@ -44,7 +44,7 @@ type Msg = {
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
 
-export const Route = createFileRoute("/dashboard/$dashboardId")({
+export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
       { title: "Dashboard — NoTraceChat" },
