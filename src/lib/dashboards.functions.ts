@@ -222,3 +222,167 @@ export const joinChat = createServerFn({ method: "POST" })
 
     return { dashboardId: dashboard.dashboard_id };
   });
+
+// ============================================================================
+// Host dashboard: session-gated server functions
+// ============================================================================
+
+async function requireHostSession(dashboardId: string) {
+  const { useSession } = await import("@tanstack/react-start/server");
+  const { getSessionConfig } = await import("./session.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const session = await useSession<{ dashboardId: string; expiresAt: string }>(
+    getSessionConfig(),
+  );
+  if (!session.data?.dashboardId || session.data.dashboardId !== dashboardId) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const { data: dashboard } = await supabaseAdmin
+    .from("dashboards")
+    .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count")
+    .eq("dashboard_id", dashboardId)
+    .maybeSingle();
+  if (!dashboard) throw new Error("EXPIRED");
+  if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
+    await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboardId);
+    throw new Error("EXPIRED");
+  }
+  return { supabaseAdmin, dashboard };
+}
+
+const dashboardIdSchema = z.object({
+  dashboardId: z.string().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/),
+});
+
+export const getHostDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { dashboard } = await requireHostSession(data.dashboardId);
+    return {
+      dashboardId: dashboard.dashboard_id,
+      publicChatCode: dashboard.public_chat_code,
+      expiresAt: dashboard.expires_at,
+      createdAt: dashboard.created_at,
+      durationSeconds: dashboard.duration_seconds,
+      chatCount: dashboard.chat_count,
+      settings: dashboard.settings as Record<string, boolean>,
+    };
+  });
+
+const settingsSchema = z.object({
+  dashboardId: z.string(),
+  settings: z.record(z.string(), z.boolean()),
+});
+export const updateDashboardSettings = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => settingsSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, dashboard } = await requireHostSession(data.dashboardId);
+    const merged = { ...(dashboard.settings as Record<string, boolean>), ...data.settings };
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({ settings: merged })
+      .eq("dashboard_id", data.dashboardId);
+    if (error) throw new Error("Failed to save settings");
+    return { settings: merged };
+  });
+
+const sendMsgSchema = z.object({
+  dashboardId: z.string(),
+  conversationId: z.string().uuid(),
+  body: z.string().trim().min(1).max(4000),
+});
+export const sendHostMessage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => sendMsgSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const { data: convo } = await supabaseAdmin
+      .from("conversations")
+      .select("id, dashboard_id, status")
+      .eq("id", data.conversationId)
+      .eq("dashboard_id", data.dashboardId)
+      .maybeSingle();
+    if (!convo || convo.status !== "active") throw new Error("Conversation unavailable");
+
+    const { error } = await supabaseAdmin.from("messages").insert({
+      conversation_id: data.conversationId,
+      dashboard_id: data.dashboardId,
+      sender: "host",
+      body: data.body,
+    });
+    if (error) throw new Error("Failed to send message");
+    await supabaseAdmin
+      .from("conversations")
+      .update({ last_activity: new Date().toISOString(), unread_host: 0 })
+      .eq("id", data.conversationId);
+    await supabaseAdmin
+      .from("dashboards")
+      .update({ last_activity: new Date().toISOString() })
+      .eq("dashboard_id", data.dashboardId);
+    return { ok: true };
+  });
+
+const markReadSchema = z.object({
+  dashboardId: z.string(),
+  conversationId: z.string().uuid(),
+});
+export const markConversationRead = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => markReadSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    await supabaseAdmin
+      .from("conversations")
+      .update({ unread_host: 0 })
+      .eq("id", data.conversationId)
+      .eq("dashboard_id", data.dashboardId);
+    return { ok: true };
+  });
+
+const closeConvoSchema = z.object({
+  dashboardId: z.string(),
+  conversationId: z.string().uuid(),
+});
+export const closeConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => closeConvoSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    // Mark closed first (visitor gets realtime signal), then hard-delete.
+    await supabaseAdmin
+      .from("conversations")
+      .update({ status: "closed", closed_at: new Date().toISOString() })
+      .eq("id", data.conversationId)
+      .eq("dashboard_id", data.dashboardId);
+    await supabaseAdmin
+      .from("conversations")
+      .delete()
+      .eq("id", data.conversationId)
+      .eq("dashboard_id", data.dashboardId);
+    return { ok: true };
+  });
+
+const endSchema = z.object({
+  dashboardId: z.string(),
+  pin: z.string().regex(/^\d{6}$/),
+});
+export const endDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => endSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, dashboard } = await requireHostSession(data.dashboardId);
+    const { data: full } = await supabaseAdmin
+      .from("dashboards")
+      .select("pin_hash, pin_salt")
+      .eq("dashboard_id", dashboard.dashboard_id)
+      .maybeSingle();
+    if (!full) throw new Error("EXPIRED");
+    const candidate = await hashPin(data.pin, full.pin_salt);
+    if (candidate !== full.pin_hash) throw new Error("Incorrect PIN");
+
+    await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
+
+    const { useSession } = await import("@tanstack/react-start/server");
+    const { getSessionConfig } = await import("./session.server");
+    const session = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+    await session.clear();
+    return { ok: true };
+  });
+
