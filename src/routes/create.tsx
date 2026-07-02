@@ -66,7 +66,7 @@ function CreateDashboardPage() {
     setSubmitting(true);
     try {
       const { dashboardId } = await createDashboard({
-        data: { pin, durationSeconds: duration },
+        data: { pin, durationSeconds: duration, companyName: companyName.trim() || null },
       });
 
       window.localStorage.setItem(HOST_DASHBOARD_KEY, dashboardId);
