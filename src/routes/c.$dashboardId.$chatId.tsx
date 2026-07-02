@@ -315,12 +315,12 @@ function VisitorChatPage() {
   }
 
   const statusBadge =
-    phase === "connecting"
-      ? { label: "Connecting", tone: "muted" as const }
-      : phase === "reconnecting"
+    conn === "offline"
+      ? { label: "Offline", tone: "warn" as const }
+      : conn === "reconnecting" || phase === "reconnecting"
         ? { label: "Reconnecting", tone: "warn" as const }
-        : connState === "offline"
-          ? { label: "Offline", tone: "warn" as const }
+        : phase === "connecting" || conn === "connecting"
+          ? { label: "Connecting", tone: "muted" as const }
           : phase === "waiting"
             ? { label: "Waiting for host", tone: "muted" as const }
             : { label: "Live", tone: "ok" as const };
@@ -337,8 +337,15 @@ function VisitorChatPage() {
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">Anonymous Conversation</div>
-                <div className="text-xs text-muted-foreground">
-                  {anonNumber ? `Visitor #${anonNumber}` : "Temporary session"}
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${
+                      hostOnline ? "bg-emerald-400" : "bg-muted-foreground/40"
+                    }`}
+                    aria-hidden
+                  />
+                  <span>{hostOnline ? "Host online" : "Host away"}</span>
+                  {anonNumber && <span className="opacity-60">· Visitor #{anonNumber}</span>}
                 </div>
               </div>
             </div>
@@ -357,7 +364,7 @@ function VisitorChatPage() {
           </div>
 
           {/* Offline banner */}
-          {connState === "offline" && (
+          {conn === "offline" && (
             <Alert className="rounded-none border-x-0 border-t-0 border-border/50 bg-amber-500/5">
               <WifiOff className="h-4 w-4" />
               <AlertDescription>You're offline. Trying to reconnect…</AlertDescription>
