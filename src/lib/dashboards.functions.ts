@@ -115,7 +115,7 @@ export const createDashboard = createServerFn({ method: "POST" })
 
 const unlockSchema = z.object({
   dashboardId: z.string().trim().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/, "Invalid Dashboard ID"),
-  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
+  pin: z.string().regex(/^\d{8}$/, "PIN must be exactly 8 digits"),
 });
 
 const GENERIC_ERROR = "Unable to unlock dashboard. Please verify your Dashboard ID and PIN.";
