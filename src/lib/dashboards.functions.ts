@@ -526,16 +526,21 @@ const dashboardIdSchema = z.object({
 export const getHostDashboard = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
   .handler(async ({ data }) => {
-    const { dashboard } = await requireHostSession(data.dashboardId);
-    return {
-      dashboardId: dashboard.dashboard_id,
-      publicChatCode: dashboard.public_chat_code,
-      expiresAt: dashboard.expires_at,
-      createdAt: dashboard.created_at,
-      durationSeconds: dashboard.duration_seconds,
-      chatCount: dashboard.chat_count,
-      settings: dashboard.settings as Record<string, boolean>,
-    };
+    try {
+      const { dashboard } = await requireHostSession(data.dashboardId);
+      return {
+        dashboardId: dashboard.dashboard_id,
+        publicChatCode: dashboard.public_chat_code,
+        expiresAt: dashboard.expires_at,
+        createdAt: dashboard.created_at,
+        durationSeconds: dashboard.duration_seconds,
+        chatCount: dashboard.chat_count,
+        settings: dashboard.settings as Record<string, boolean>,
+      } as const;
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "EXPIRED";
+      return { error: (code === "UNAUTHORIZED" ? "UNAUTHORIZED" : "EXPIRED") as "UNAUTHORIZED" | "EXPIRED" } as const;
+    }
   });
 
 const settingsSchema = z.object({
