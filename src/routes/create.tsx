@@ -67,9 +67,17 @@ function CreateDashboardPage() {
       await router.navigate({ to: "/dashboard/$dashboardId", params: { dashboardId: res.dashboardId } });
     } catch (err) {
       console.error(err);
-      setError("Could not create your dashboard. Please try again.");
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("TOO_MANY_ACTIVE")) {
+        setError("You already have 5 active dashboards. End one before creating another.");
+      } else if (msg.includes("RATE_LIMITED")) {
+        setError("Too many dashboards created recently. Please wait an hour and try again.");
+      } else {
+        setError("Could not create your dashboard. Please try again.");
+      }
       setSubmitting(false);
     }
+
   }
 
   return (
