@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/onlyadmin")({
   ssr: false,
+  head: () => ({
+    meta: [{ name: "robots", content: "noindex, nofollow" }],
+  }),
   component: AdminLayout,
 });
 
