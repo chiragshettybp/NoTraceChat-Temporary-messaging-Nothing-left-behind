@@ -98,52 +98,46 @@ function DashboardPage() {
     };
   }, [dashboardId, getMeta, router]);
 
-  // Initial conversations fetch
+  // Initial conversations fetch (session-gated server fn — no direct DB read from browser)
   useEffect(() => {
     if (!meta || !dashboardId) return;
-    supabase
-      .from("conversations")
-      .select("id, anon_number, status, unread_host, last_activity, created_at")
-      .eq("dashboard_id", dashboardId)
-      .order("last_activity", { ascending: false })
-      .then(({ data }) => setConversations((data as Convo[]) ?? []));
-  }, [meta, dashboardId]);
+    let alive = true;
+    listConvos({ data: { dashboardId } })
+      .then((r) => { if (alive) setConversations((r.conversations as Convo[]) ?? []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [meta, dashboardId, listConvos]);
 
-  // Realtime: conversations + messages for this dashboard
+  // Realtime: broadcast channel keyed by dashboard capability token.
+  // No DB SELECT surface — server publishes events after each write.
   useEffect(() => {
     if (!meta || !dashboardId) return;
     const channel = supabase
       .channel(`dash:${dashboardId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "conversations", filter: `dashboard_id=eq.${dashboardId}` },
-        (payload) => {
-          setConversations((prev) => {
-            if (payload.eventType === "INSERT") {
-              return [payload.new as Convo, ...prev];
-            }
-            if (payload.eventType === "UPDATE") {
-              return prev
-                .map((c) => (c.id === (payload.new as Convo).id ? (payload.new as Convo) : c))
-                .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1));
-            }
-            if (payload.eventType === "DELETE") {
-              const oldId = (payload.old as Convo).id;
-              setSelectedId((sel) => (sel === oldId ? null : sel));
-              return prev.filter((c) => c.id !== oldId);
-            }
-            return prev;
-          });
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `dashboard_id=eq.${dashboardId}` },
-        (payload) => {
-          const m = payload.new as Msg;
-          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-        },
-      )
+      .on("broadcast", { event: "msg" }, ({ payload }) => {
+        const m = payload as Msg;
+        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      })
+      .on("broadcast", { event: "convo-new" }, ({ payload }) => {
+        const c = payload as Convo;
+        setConversations((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+      })
+      .on("broadcast", { event: "convo-update" }, ({ payload }) => {
+        const p = payload as Partial<Convo> & { id: string };
+        setConversations((prev) =>
+          prev
+            .map((c) => (c.id === p.id ? { ...c, ...p } : c))
+            .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1)),
+        );
+      })
+      .on("broadcast", { event: "convo-deleted" }, ({ payload }) => {
+        const id = (payload as { id: string }).id;
+        setSelectedId((sel) => (sel === id ? null : sel));
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+      })
+      .on("broadcast", { event: "dashboard-ended" }, () => {
+        router.navigate({ to: "/expired" });
+      })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") setRtStatus("online");
         else if (status === "CLOSED" || status === "CHANNEL_ERROR") setRtStatus("offline");
@@ -151,21 +145,20 @@ function DashboardPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [meta, dashboardId]);
+  }, [meta, dashboardId, router]);
 
-  // Load messages when selection changes
+  // Load messages when selection changes (session-gated server fn)
   useEffect(() => {
-    if (!selectedId) {
+    if (!selectedId || !dashboardId) {
       setMessages([]);
       return;
     }
-    supabase
-      .from("messages")
-      .select("id, conversation_id, sender, body, created_at")
-      .eq("conversation_id", selectedId)
-      .order("created_at", { ascending: true })
-      .then(({ data }) => setMessages((data as Msg[]) ?? []));
-  }, [selectedId]);
+    let alive = true;
+    listMsgs({ data: { dashboardId, conversationId: selectedId } })
+      .then((r) => { if (alive) setMessages((r.messages as Msg[]) ?? []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [selectedId, dashboardId, listMsgs]);
 
   if (error) {
     return (
