@@ -1,4 +1,6 @@
-import { createFileRoute, Link, useNavigate, useServerFn } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Clock, ShieldCheck, Link2Off, Users, Ban, Trash2, Plus, Home, Loader2 } from "lucide-react";
