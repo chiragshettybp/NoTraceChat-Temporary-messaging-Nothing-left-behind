@@ -493,3 +493,185 @@ export const adminResetDashboardPin = createServerFn({ method: "POST" })
     return { ok: true as const, pin };
   });
 
+
+// ============================================================
+// Phase C — Conversations Management
+// ============================================================
+
+export const adminListConversations = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        dashboardId: z.string().trim().max(64).optional().nullable(),
+        status: z.enum(["all", "active", "closed"]).default("all"),
+        search: z.string().trim().max(120).optional().nullable(),
+        page: z.number().int().min(1).max(1000).default(1),
+        pageSize: z.number().int().min(1).max(100).default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const from = (data.page - 1) * data.pageSize;
+    const to = from + data.pageSize - 1;
+
+    let q = supabaseAdmin
+      .from("conversations")
+      .select("id, dashboard_id, anon_number, status, unread_host, created_at, last_activity, closed_at", {
+        count: "exact",
+      })
+      .order("last_activity", { ascending: false })
+      .range(from, to);
+
+    if (data.status !== "all") q = q.eq("status", data.status);
+    if (data.dashboardId) q = q.eq("dashboard_id", data.dashboardId);
+    if (data.search) q = q.ilike("dashboard_id", `%${data.search}%`);
+
+    const { data: rows, count, error } = await q;
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], total: count ?? 0 };
+  });
+
+export const adminGetConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const [{ data: convo }, { data: messages, count }] = await Promise.all([
+      supabaseAdmin
+        .from("conversations")
+        .select("id, dashboard_id, anon_number, status, unread_host, created_at, last_activity, closed_at")
+        .eq("id", data.id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("messages")
+        .select("id, sender, body, attachment_name, attachment_size, attachment_type, created_at", {
+          count: "exact",
+        })
+        .eq("conversation_id", data.id)
+        .order("created_at", { ascending: true })
+        .limit(500),
+    ]);
+
+    if (!convo) return { ok: false as const, error: "NOT_FOUND" };
+    return {
+      ok: true as const,
+      conversation: convo,
+      messages: messages ?? [],
+      messageCount: count ?? 0,
+    };
+  });
+
+export const adminCloseConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("conversations")
+      .select("id, status, dashboard_id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    const { error } = await supabaseAdmin
+      .from("conversations")
+      .update({ status: "closed", closed_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+
+    await audit("conversation.close", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "conversation",
+      targetId: data.id,
+      before,
+    });
+    return { ok: true as const };
+  });
+
+export const adminDeleteConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("conversations")
+      .select("id, dashboard_id, status")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    // Collect attachment paths to remove from storage.
+    const { data: atts } = await supabaseAdmin
+      .from("messages")
+      .select("attachment_path")
+      .eq("conversation_id", data.id)
+      .not("attachment_path", "is", null);
+    const paths = (atts ?? [])
+      .map((r) => r.attachment_path)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+    if (paths.length > 0) {
+      await supabaseAdmin.storage.from("chat-files").remove(paths);
+    }
+
+    await supabaseAdmin.from("messages").delete().eq("conversation_id", data.id);
+    const { error } = await supabaseAdmin.from("conversations").delete().eq("id", data.id);
+    if (error) return { ok: false as const, error: "DELETE_FAILED" };
+
+    await audit("conversation.delete", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "conversation",
+      targetId: data.id,
+      before,
+      metadata: { removedAttachments: paths.length },
+    });
+    return { ok: true as const };
+  });
+
+export const adminExportConversation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: convo } = await supabaseAdmin
+      .from("conversations")
+      .select("*")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!convo) return { ok: false as const, error: "NOT_FOUND" };
+    const { data: msgs } = await supabaseAdmin
+      .from("messages")
+      .select("id, sender, body, attachment_name, attachment_size, attachment_type, created_at")
+      .eq("conversation_id", data.id)
+      .order("created_at", { ascending: true });
+
+    await audit("conversation.export", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "conversation",
+      targetId: data.id,
+      metadata: { messageCount: msgs?.length ?? 0 },
+    });
+
+    return {
+      ok: true as const,
+      export: {
+        exportedAt: new Date().toISOString(),
+        conversation: convo,
+        messages: msgs ?? [],
+      },
+    };
+  });
