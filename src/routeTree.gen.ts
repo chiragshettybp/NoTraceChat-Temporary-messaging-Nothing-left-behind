@@ -22,6 +22,8 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
+import { Route as OnlyadminSystemRouteImport } from './routes/onlyadmin/system'
+import { Route as OnlyadminStorageRouteImport } from './routes/onlyadmin/storage'
 import { Route as OnlyadminRateLimitsRouteImport } from './routes/onlyadmin/rate-limits'
 import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
@@ -29,6 +31,7 @@ import { Route as OnlyadminIpManagementRouteImport } from './routes/onlyadmin/ip
 import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
 import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
 import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
+import { Route as OnlyadminCleanupRouteImport } from './routes/onlyadmin/cleanup'
 import { Route as OnlyadminAnalyticsRouteImport } from './routes/onlyadmin/analytics'
 import { Route as OnlyadminActivityRouteImport } from './routes/onlyadmin/activity'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
@@ -100,6 +103,16 @@ const OnlyadminIndexRoute = OnlyadminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminSystemRoute = OnlyadminSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminStorageRoute = OnlyadminStorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminRateLimitsRoute = OnlyadminRateLimitsRouteImport.update({
   id: '/rate-limits',
   path: '/rate-limits',
@@ -133,6 +146,11 @@ const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
 const OnlyadminConversationsRoute = OnlyadminConversationsRouteImport.update({
   id: '/conversations',
   path: '/conversations',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminCleanupRoute = OnlyadminCleanupRouteImport.update({
+  id: '/cleanup',
+  path: '/cleanup',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
 const OnlyadminAnalyticsRoute = OnlyadminAnalyticsRouteImport.update({
@@ -177,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/activity': typeof OnlyadminActivityRoute
   '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
+  '/onlyadmin/cleanup': typeof OnlyadminCleanupRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -184,6 +203,8 @@ export interface FileRoutesByFullPath {
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/storage': typeof OnlyadminStorageRoute
+  '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -203,6 +224,7 @@ export interface FileRoutesByTo {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/activity': typeof OnlyadminActivityRoute
   '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
+  '/onlyadmin/cleanup': typeof OnlyadminCleanupRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -210,6 +232,8 @@ export interface FileRoutesByTo {
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/storage': typeof OnlyadminStorageRoute
+  '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -231,6 +255,7 @@ export interface FileRoutesById {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/activity': typeof OnlyadminActivityRoute
   '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
+  '/onlyadmin/cleanup': typeof OnlyadminCleanupRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -238,6 +263,8 @@ export interface FileRoutesById {
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/storage': typeof OnlyadminStorageRoute
+  '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -260,6 +287,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/activity'
     | '/onlyadmin/analytics'
+    | '/onlyadmin/cleanup'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -267,6 +295,8 @@ export interface FileRouteTypes {
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/storage'
+    | '/onlyadmin/system'
     | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -286,6 +316,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/activity'
     | '/onlyadmin/analytics'
+    | '/onlyadmin/cleanup'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -293,6 +324,8 @@ export interface FileRouteTypes {
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/storage'
+    | '/onlyadmin/system'
     | '/onlyadmin'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -313,6 +346,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/activity'
     | '/onlyadmin/analytics'
+    | '/onlyadmin/cleanup'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -320,6 +354,8 @@ export interface FileRouteTypes {
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/storage'
+    | '/onlyadmin/system'
     | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -435,6 +471,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminIndexRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/system': {
+      id: '/onlyadmin/system'
+      path: '/system'
+      fullPath: '/onlyadmin/system'
+      preLoaderRoute: typeof OnlyadminSystemRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/storage': {
+      id: '/onlyadmin/storage'
+      path: '/storage'
+      fullPath: '/onlyadmin/storage'
+      preLoaderRoute: typeof OnlyadminStorageRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/rate-limits': {
       id: '/onlyadmin/rate-limits'
       path: '/rate-limits'
@@ -484,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminConversationsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/cleanup': {
+      id: '/onlyadmin/cleanup'
+      path: '/cleanup'
+      fullPath: '/onlyadmin/cleanup'
+      preLoaderRoute: typeof OnlyadminCleanupRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/analytics': {
       id: '/onlyadmin/analytics'
       path: '/analytics'
@@ -525,6 +582,7 @@ declare module '@tanstack/react-router' {
 interface OnlyadminRouteRouteChildren {
   OnlyadminActivityRoute: typeof OnlyadminActivityRoute
   OnlyadminAnalyticsRoute: typeof OnlyadminAnalyticsRoute
+  OnlyadminCleanupRoute: typeof OnlyadminCleanupRoute
   OnlyadminConversationsRoute: typeof OnlyadminConversationsRoute
   OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
   OnlyadminFilesRoute: typeof OnlyadminFilesRoute
@@ -532,12 +590,15 @@ interface OnlyadminRouteRouteChildren {
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
   OnlyadminMessagesRoute: typeof OnlyadminMessagesRoute
   OnlyadminRateLimitsRoute: typeof OnlyadminRateLimitsRoute
+  OnlyadminStorageRoute: typeof OnlyadminStorageRoute
+  OnlyadminSystemRoute: typeof OnlyadminSystemRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
 }
 
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminActivityRoute: OnlyadminActivityRoute,
   OnlyadminAnalyticsRoute: OnlyadminAnalyticsRoute,
+  OnlyadminCleanupRoute: OnlyadminCleanupRoute,
   OnlyadminConversationsRoute: OnlyadminConversationsRoute,
   OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
   OnlyadminFilesRoute: OnlyadminFilesRoute,
@@ -545,6 +606,8 @@ const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminLoginRoute: OnlyadminLoginRoute,
   OnlyadminMessagesRoute: OnlyadminMessagesRoute,
   OnlyadminRateLimitsRoute: OnlyadminRateLimitsRoute,
+  OnlyadminStorageRoute: OnlyadminStorageRoute,
+  OnlyadminSystemRoute: OnlyadminSystemRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
 }
 

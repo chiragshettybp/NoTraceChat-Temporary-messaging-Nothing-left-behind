@@ -241,6 +241,165 @@ async function requireAdminSession() {
   return { adminId: session.data.adminId, email: session.data.email ?? "" };
 }
 
+const CLEANUP_JOB_KINDS = [
+  "delete_expired_dashboard",
+  "delete_closed_conversation",
+  "remove_orphan_file",
+  "purge_expired_ip_block",
+] as const;
+
+const CLEANUP_JOB_STATUSES = ["queued", "running", "completed", "failed"] as const;
+const CLEANUP_LIST_LIMIT = 1_000;
+const STORAGE_BUCKET = "chat-files";
+
+type StorageObjectSnapshot = {
+  path: string;
+  size: number;
+  mimeType: string | null;
+  updatedAt: string | null;
+};
+
+async function removeStoragePaths(paths: string[]) {
+  if (paths.length === 0) return { removed: 0, errors: 0 };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  let removed = 0;
+  let errors = 0;
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    const { error } = await supabaseAdmin.storage.from("chat-files").remove(chunk);
+    if (error) errors += chunk.length;
+    else removed += chunk.length;
+  }
+  return { removed, errors };
+}
+
+async function deleteDashboardCascade(dashboardId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [{ data: messageRows }, { count: conversationCount }] = await Promise.all([
+    supabaseAdmin
+      .from("messages")
+      .select("id, attachment_path")
+      .eq("dashboard_id", dashboardId)
+      .limit(10_000),
+    supabaseAdmin
+      .from("conversations")
+      .select("*", { count: "exact", head: true })
+      .eq("dashboard_id", dashboardId),
+  ]);
+
+  const paths = (messageRows ?? [])
+    .map((m) => m.attachment_path)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  const storage = await removeStoragePaths(paths);
+
+  const { error: msgError } = await supabaseAdmin.from("messages").delete().eq("dashboard_id", dashboardId);
+  if (msgError) throw new Error(`MESSAGES_DELETE_FAILED: ${msgError.message}`);
+  const { error: convError } = await supabaseAdmin
+    .from("conversations")
+    .delete()
+    .eq("dashboard_id", dashboardId);
+  if (convError) throw new Error(`CONVERSATIONS_DELETE_FAILED: ${convError.message}`);
+  const { error: dashError } = await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboardId);
+  if (dashError) throw new Error(`DASHBOARD_DELETE_FAILED: ${dashError.message}`);
+
+  return {
+    messages: messageRows?.length ?? 0,
+    conversations: conversationCount ?? 0,
+    files: paths.length,
+    storageRemoved: storage.removed,
+    storageErrors: storage.errors,
+  };
+}
+
+async function deleteConversationCascade(conversationId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: messages } = await supabaseAdmin
+    .from("messages")
+    .select("id, attachment_path")
+    .eq("conversation_id", conversationId)
+    .limit(10_000);
+  const paths = (messages ?? [])
+    .map((m) => m.attachment_path)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  const storage = await removeStoragePaths(paths);
+
+  const { error: msgError } = await supabaseAdmin
+    .from("messages")
+    .delete()
+    .eq("conversation_id", conversationId);
+  if (msgError) throw new Error(`MESSAGES_DELETE_FAILED: ${msgError.message}`);
+  const { error: convError } = await supabaseAdmin.from("conversations").delete().eq("id", conversationId);
+  if (convError) throw new Error(`CONVERSATION_DELETE_FAILED: ${convError.message}`);
+
+  return {
+    messages: messages?.length ?? 0,
+    files: paths.length,
+    storageRemoved: storage.removed,
+    storageErrors: storage.errors,
+  };
+}
+
+async function listOrphanFileMessageIds(limit = CLEANUP_LIST_LIMIT): Promise<string[]> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: fileMessages } = await supabaseAdmin
+    .from("messages")
+    .select("id, dashboard_id")
+    .not("attachment_path", "is", null)
+    .limit(limit);
+
+  const rows = fileMessages ?? [];
+  const dashboardIds = Array.from(new Set(rows.map((row) => row.dashboard_id).filter(Boolean)));
+  if (dashboardIds.length === 0) return rows.map((row) => row.id);
+
+  const existing = new Set<string>();
+  for (let i = 0; i < dashboardIds.length; i += 100) {
+    const chunk = dashboardIds.slice(i, i + 100);
+    const { data: dashboards } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id")
+      .in("dashboard_id", chunk);
+    for (const dashboard of dashboards ?? []) existing.add(dashboard.dashboard_id);
+  }
+
+  return rows.filter((row) => !existing.has(row.dashboard_id)).map((row) => row.id);
+}
+
+async function listStorageObjects(prefix = "", max = 5_000): Promise<{ objects: StorageObjectSnapshot[]; maxed: boolean }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const objects: StorageObjectSnapshot[] = [];
+  const queue = [prefix];
+
+  while (queue.length > 0 && objects.length < max) {
+    const current = queue.shift() ?? "";
+    const { data, error } = await supabaseAdmin.storage.from(STORAGE_BUCKET).list(current, {
+      limit: 1_000,
+      offset: 0,
+      sortBy: { column: "name", order: "asc" },
+    });
+    if (error) break;
+
+    for (const item of data ?? []) {
+      const path = current ? `${current}/${item.name}` : item.name;
+      const meta = item.metadata as { size?: number; mimetype?: string; mimeType?: string } | null;
+      const size = typeof meta?.size === "number" ? meta.size : 0;
+      const isFolder = !item.id && !item.updated_at && size === 0;
+      if (isFolder) {
+        queue.push(path);
+        continue;
+      }
+      objects.push({
+        path,
+        size,
+        mimeType: meta?.mimetype ?? meta?.mimeType ?? null,
+        updatedAt: item.updated_at ?? item.created_at ?? null,
+      });
+      if (objects.length >= max) break;
+    }
+  }
+
+  return { objects, maxed: queue.length > 0 || objects.length >= max };
+}
+
 export const adminListDashboards = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) =>
     z
@@ -969,7 +1128,7 @@ export const adminBlockIp = createServerFn({ method: "POST" })
           reason: data.reason ?? null,
           notes: data.notes ?? null,
           expires_at,
-          created_by: admin.email,
+          created_by: admin.adminId,
         },
         { onConflict: "ip" },
       )
@@ -1157,4 +1316,769 @@ export const adminListAuditLog = createServerFn({ method: "POST" })
     const { data: rows, count, error } = await q.order("created_at", { ascending: false }).range(from, to);
     if (error) return { ok: false as const, error: "QUERY_FAILED" };
     return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
+  });
+
+// ============ Phase G: Cleanup & Maintenance ============
+
+export const adminCleanupSummary = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const now = new Date().toISOString();
+  const closedRetentionCutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+
+  const orphanFileIdsPromise = listOrphanFileMessageIds();
+  const [
+    expiredDashboards,
+    closedConversations,
+    activeExpiredConversations,
+    files,
+    expiredIpBlocks,
+    queuedJobs,
+    runningJobs,
+    failedJobs,
+    completedJobs,
+    orphanFileIds,
+  ] = await Promise.all([
+    supabaseAdmin
+      .from("dashboards")
+      .select("*", { count: "exact", head: true })
+      .or(`expires_at.lte.${now},status.neq.active`),
+    supabaseAdmin
+      .from("conversations")
+      .select("*", { count: "exact", head: true })
+      .eq("status", "closed")
+      .lte("closed_at", closedRetentionCutoff),
+    supabaseAdmin
+      .from("conversations")
+      .select("*", { count: "exact", head: true })
+      .eq("status", "active")
+      .lt("last_activity", closedRetentionCutoff),
+    supabaseAdmin
+      .from("messages")
+      .select("attachment_size")
+      .not("attachment_path", "is", null)
+      .limit(10_000),
+    supabaseAdmin
+      .from("ip_blocks")
+      .select("*", { count: "exact", head: true })
+      .not("expires_at", "is", null)
+      .lte("expires_at", now),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "queued"),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "running"),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "failed"),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "completed"),
+    orphanFileIdsPromise,
+  ]);
+
+  const storageBytes = (files.data ?? []).reduce((sum, row) => sum + (row.attachment_size ?? 0), 0);
+
+  return {
+    ok: true as const,
+    generatedAt: now,
+    retention: {
+      closedConversationDays: 7,
+      closedRetentionCutoff,
+    },
+    queue: {
+      queued: queuedJobs.count ?? 0,
+      running: runningJobs.count ?? 0,
+      failed: failedJobs.count ?? 0,
+      completed: completedJobs.count ?? 0,
+    },
+    candidates: {
+      expiredDashboards: expiredDashboards.count ?? 0,
+      closedConversations: closedConversations.count ?? 0,
+      staleActiveConversations: activeExpiredConversations.count ?? 0,
+      orphanFiles: orphanFileIds.length,
+      expiredIpBlocks: expiredIpBlocks.count ?? 0,
+    },
+    storage: {
+      files: files.data?.length ?? 0,
+      bytes: storageBytes,
+    },
+  };
+});
+
+export const adminListCleanupJobs = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        status: z.enum(["all", ...CLEANUP_JOB_STATUSES]).optional().default("all"),
+        kind: z.enum(["all", ...CLEANUP_JOB_KINDS]).optional().default("all"),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+    let q = supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact" });
+    if (data.status !== "all") q = q.eq("status", data.status);
+    if (data.kind !== "all") q = q.eq("kind", data.kind);
+    const { data: rows, count, error } = await q
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
+  });
+
+export const adminEnqueueCleanup = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        targets: z
+          .array(z.enum(["expired_dashboards", "closed_conversations", "orphan_files", "expired_ip_blocks"]))
+          .min(1),
+        closedConversationDays: z.number().int().min(1).max(365).optional().default(7),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+    const closedCutoff = new Date(Date.now() - data.closedConversationDays * 86_400_000).toISOString();
+    const rows: Array<{ kind: string; target_type: string; target_id: string; scheduled_for: string }> = [];
+
+    if (data.targets.includes("expired_dashboards")) {
+      const { data: dashboards } = await supabaseAdmin
+        .from("dashboards")
+        .select("dashboard_id")
+        .or(`expires_at.lte.${now},status.neq.active`)
+        .limit(CLEANUP_LIST_LIMIT);
+      for (const row of dashboards ?? []) {
+        rows.push({
+          kind: "delete_expired_dashboard",
+          target_type: "dashboard",
+          target_id: row.dashboard_id,
+          scheduled_for: now,
+        });
+      }
+    }
+
+    if (data.targets.includes("closed_conversations")) {
+      const { data: conversations } = await supabaseAdmin
+        .from("conversations")
+        .select("id")
+        .eq("status", "closed")
+        .lte("closed_at", closedCutoff)
+        .limit(CLEANUP_LIST_LIMIT);
+      for (const row of conversations ?? []) {
+        rows.push({
+          kind: "delete_closed_conversation",
+          target_type: "conversation",
+          target_id: row.id,
+          scheduled_for: now,
+        });
+      }
+    }
+
+    if (data.targets.includes("orphan_files")) {
+      const fileRows = await listOrphanFileMessageIds();
+      for (const id of fileRows) {
+        rows.push({
+          kind: "remove_orphan_file",
+          target_type: "message",
+          target_id: id,
+          scheduled_for: now,
+        });
+      }
+    }
+
+    if (data.targets.includes("expired_ip_blocks")) {
+      const { data: blocks } = await supabaseAdmin
+        .from("ip_blocks")
+        .select("ip")
+        .not("expires_at", "is", null)
+        .lte("expires_at", now)
+        .limit(CLEANUP_LIST_LIMIT);
+      for (const row of blocks ?? []) {
+        rows.push({
+          kind: "purge_expired_ip_block",
+          target_type: "ip",
+          target_id: row.ip,
+          scheduled_for: now,
+        });
+      }
+    }
+
+    const deduped = Array.from(new Map(rows.map((row) => [`${row.kind}:${row.target_id}`, row])).values());
+    if (deduped.length === 0) return { ok: true as const, inserted: 0 };
+
+    const { error } = await supabaseAdmin.from("cleanup_jobs").insert(deduped);
+    if (error) return { ok: false as const, error: "ENQUEUE_FAILED" };
+
+    await audit("cleanup.enqueue", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "cleanup_jobs",
+      metadata: { targets: data.targets, inserted: deduped.length, closedConversationDays: data.closedConversationDays },
+    });
+    return { ok: true as const, inserted: deduped.length };
+  });
+
+export const adminRunCleanupJobs = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        limit: z.number().int().min(1).max(100).optional().default(25),
+        includeFailed: z.boolean().optional().default(false),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+    const statuses = data.includeFailed ? ["queued", "failed"] : ["queued"];
+    const { data: jobs, error } = await supabaseAdmin
+      .from("cleanup_jobs")
+      .select("*")
+      .in("status", statuses)
+      .lte("scheduled_for", now)
+      .order("scheduled_for", { ascending: true })
+      .limit(data.limit);
+
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+
+    const results: Array<{
+      id: string;
+      ok: boolean;
+      kind: string;
+      targetId: string;
+      error?: string;
+      details?: Record<string, string | number | boolean | null>;
+    }> = [];
+    for (const job of jobs ?? []) {
+      await supabaseAdmin
+        .from("cleanup_jobs")
+        .update({ status: "running", started_at: new Date().toISOString(), attempts: (job.attempts ?? 0) + 1, last_error: null })
+        .eq("id", job.id);
+      try {
+        let details: Record<string, string | number | boolean | null> = {};
+        if (job.kind === "delete_expired_dashboard") {
+          details = await deleteDashboardCascade(job.target_id);
+        } else if (job.kind === "delete_closed_conversation") {
+          details = await deleteConversationCascade(job.target_id);
+        } else if (job.kind === "remove_orphan_file") {
+          const { data: msg } = await supabaseAdmin
+            .from("messages")
+            .select("id, attachment_path")
+            .eq("id", job.target_id)
+            .maybeSingle();
+          if (msg?.attachment_path) {
+            await removeStoragePaths([msg.attachment_path]);
+            await supabaseAdmin
+              .from("messages")
+              .update({
+                attachment_path: null,
+                attachment_name: null,
+                attachment_type: null,
+                attachment_size: null,
+              })
+              .eq("id", job.target_id);
+          }
+          details = { fileRemoved: Boolean(msg?.attachment_path) };
+        } else if (job.kind === "purge_expired_ip_block") {
+          const { error: deleteError } = await supabaseAdmin.from("ip_blocks").delete().eq("ip", job.target_id);
+          if (deleteError) throw new Error(`IP_BLOCK_DELETE_FAILED: ${deleteError.message}`);
+          details = { ip: job.target_id };
+        } else {
+          throw new Error(`UNKNOWN_JOB_KIND: ${job.kind}`);
+        }
+
+        await supabaseAdmin
+          .from("cleanup_jobs")
+          .update({ status: "completed", completed_at: new Date().toISOString(), last_error: null })
+          .eq("id", job.id);
+        results.push({ id: job.id, ok: true, kind: job.kind, targetId: job.target_id, details });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "CLEANUP_FAILED";
+        await supabaseAdmin
+          .from("cleanup_jobs")
+          .update({ status: "failed", last_error: message, completed_at: new Date().toISOString() })
+          .eq("id", job.id);
+        results.push({ id: job.id, ok: false, kind: job.kind, targetId: job.target_id, error: message });
+      }
+    }
+
+    await audit("cleanup.run", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "cleanup_jobs",
+      metadata: {
+        limit: data.limit,
+        processed: results.length,
+        succeeded: results.filter((r) => r.ok).length,
+        failed: results.filter((r) => !r.ok).length,
+      },
+    });
+
+    return {
+      ok: true as const,
+      processed: results.length,
+      succeeded: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      results,
+    };
+  });
+
+export const adminVacuumCleanupJobs = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ olderThanDays: z.number().int().min(1).max(365).optional().default(30) }).parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cutoff = new Date(Date.now() - data.olderThanDays * 86_400_000).toISOString();
+    const { count } = await supabaseAdmin
+      .from("cleanup_jobs")
+      .select("*", { count: "exact", head: true })
+      .eq("status", "completed")
+      .lte("completed_at", cutoff);
+    const { error } = await supabaseAdmin
+      .from("cleanup_jobs")
+      .delete()
+      .eq("status", "completed")
+      .lte("completed_at", cutoff);
+    if (error) return { ok: false as const, error: "DELETE_FAILED" };
+    await audit("cleanup.vacuum", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "cleanup_jobs",
+      metadata: { olderThanDays: data.olderThanDays, deleted: count ?? 0 },
+    });
+    return { ok: true as const, deleted: count ?? 0 };
+  });
+
+// ============ Phase H: Storage Operations ==========
+
+export const adminStorageOverview = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const [{ data: fileRows }, { data: settings }, { data: rateLimits }, bucketResult, storageResult] =
+    await Promise.all([
+      supabaseAdmin
+        .from("messages")
+        .select("id, dashboard_id, conversation_id, sender, attachment_name, attachment_path, attachment_size, attachment_type, created_at")
+        .not("attachment_path", "is", null)
+        .limit(10_000),
+      supabaseAdmin.from("admin_settings").select("max_file_size_bytes, allowed_file_types").eq("id", 1).maybeSingle(),
+      supabaseAdmin.from("rate_limit_config").select("max_upload_size_bytes, max_uploads_per_hour").eq("id", 1).maybeSingle(),
+      supabaseAdmin.storage.getBucket(STORAGE_BUCKET),
+      listStorageObjects("", 10_000),
+    ]);
+
+  const indexed = fileRows ?? [];
+  const indexedPaths = new Set(indexed.map((row) => row.attachment_path).filter(Boolean));
+  const storagePaths = new Set(storageResult.objects.map((obj) => obj.path));
+  const indexedBytes = indexed.reduce((sum, row) => sum + (row.attachment_size ?? 0), 0);
+  const storageBytes = storageResult.objects.reduce((sum, obj) => sum + obj.size, 0);
+  const missingObjects = indexed.filter((row) => row.attachment_path && !storagePaths.has(row.attachment_path));
+  const unindexedObjects = storageResult.objects.filter((obj) => !indexedPaths.has(obj.path));
+
+  const byType = new Map<string, { type: string; count: number; bytes: number }>();
+  for (const row of indexed) {
+    const type = row.attachment_type || "unknown";
+    const entry = byType.get(type) ?? { type, count: 0, bytes: 0 };
+    entry.count += 1;
+    entry.bytes += row.attachment_size ?? 0;
+    byType.set(type, entry);
+  }
+
+  const largestFiles = [...indexed]
+    .sort((a, b) => (b.attachment_size ?? 0) - (a.attachment_size ?? 0))
+    .slice(0, 10);
+
+  return {
+    ok: true as const,
+    generatedAt: new Date().toISOString(),
+    bucket: bucketResult.data
+      ? {
+          id: bucketResult.data.id,
+          name: bucketResult.data.name,
+          public: bucketResult.data.public,
+          fileSizeLimit: bucketResult.data.file_size_limit ?? null,
+          allowedMimeTypes: bucketResult.data.allowed_mime_types ?? null,
+        }
+      : null,
+    limits: {
+      appMaxFileSizeBytes: 10 * 1024 * 1024,
+      settingsMaxFileSizeBytes: settings?.max_file_size_bytes ?? null,
+      rateLimitMaxUploadSizeBytes: rateLimits?.max_upload_size_bytes ?? null,
+      maxUploadsPerHour: rateLimits?.max_uploads_per_hour ?? null,
+      allowedFileTypes: settings?.allowed_file_types ?? null,
+    },
+    indexed: {
+      files: indexed.length,
+      bytes: indexedBytes,
+    },
+    storage: {
+      files: storageResult.objects.length,
+      bytes: storageBytes,
+      scanLimited: storageResult.maxed,
+    },
+    consistency: {
+      missingObjects: missingObjects.length,
+      unindexedObjects: unindexedObjects.length,
+      missingSamples: missingObjects.slice(0, 10).map((row) => ({
+        id: row.id,
+        path: row.attachment_path,
+        name: row.attachment_name,
+      })),
+      unindexedSamples: unindexedObjects.slice(0, 10),
+    },
+    byType: Array.from(byType.values()).sort((a, b) => b.bytes - a.bytes).slice(0, 12),
+    largestFiles,
+  };
+});
+
+export const adminListStorageObjects = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(120).optional().default(""),
+        prefix: z.string().trim().max(256).optional().default(""),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const [storageResult, indexedResult] = await Promise.all([
+      listStorageObjects(data.prefix, 10_000),
+      supabaseAdmin
+        .from("messages")
+        .select("id, dashboard_id, conversation_id, attachment_path, attachment_name, attachment_size, attachment_type, created_at")
+        .not("attachment_path", "is", null)
+        .limit(10_000),
+    ]);
+
+    const indexed = new Map((indexedResult.data ?? []).map((row) => [row.attachment_path, row]));
+    const needle = data.q.toLowerCase();
+    const filtered = storageResult.objects.filter((obj) => {
+      if (!needle) return true;
+      const indexedRow = indexed.get(obj.path);
+      return (
+        obj.path.toLowerCase().includes(needle) ||
+        (indexedRow?.attachment_name ?? "").toLowerCase().includes(needle) ||
+        (indexedRow?.dashboard_id ?? "").toLowerCase().includes(needle) ||
+        (indexedRow?.conversation_id ?? "").toLowerCase().includes(needle)
+      );
+    });
+    const from = data.page * data.pageSize;
+    const rows = filtered.slice(from, from + data.pageSize).map((obj) => ({
+      ...obj,
+      indexed: Boolean(indexed.get(obj.path)),
+      message: indexed.get(obj.path) ?? null,
+    }));
+
+    return {
+      ok: true as const,
+      rows,
+      count: filtered.length,
+      scanLimited: storageResult.maxed,
+    };
+  });
+
+export const adminDeleteStorageObject = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ path: z.string().min(1).max(1024), removeMessageAttachment: z.boolean().optional().default(true) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("messages")
+      .select("id, dashboard_id, conversation_id, attachment_path, attachment_name, attachment_size, attachment_type")
+      .eq("attachment_path", data.path)
+      .maybeSingle();
+    const { error: removeError } = await supabaseAdmin.storage.from(STORAGE_BUCKET).remove([data.path]);
+    if (removeError) return { ok: false as const, error: "STORAGE_DELETE_FAILED" };
+
+    if (before && data.removeMessageAttachment) {
+      const { error } = await supabaseAdmin
+        .from("messages")
+        .update({
+          attachment_path: null,
+          attachment_name: null,
+          attachment_size: null,
+          attachment_type: null,
+        })
+        .eq("id", before.id);
+      if (error) return { ok: false as const, error: "MESSAGE_UPDATE_FAILED" };
+    }
+
+    await audit("storage.object_delete", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "storage_object",
+      targetId: data.path,
+      before,
+      metadata: { removeMessageAttachment: data.removeMessageAttachment },
+    });
+    return { ok: true as const, indexed: Boolean(before) };
+  });
+
+export const adminStoragePolicyCheck = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const overview = await adminStorageOverview();
+  if (!overview.ok) return overview;
+
+  const checks = [
+    {
+      key: "private_bucket",
+      label: "Bucket is private",
+      ok: overview.bucket?.public === false,
+      detail: overview.bucket ? (overview.bucket.public ? "public" : "private") : "bucket not found",
+    },
+    {
+      key: "upload_limit_aligned",
+      label: "Upload limits are aligned",
+      ok:
+        overview.limits.settingsMaxFileSizeBytes === overview.limits.appMaxFileSizeBytes &&
+        overview.limits.rateLimitMaxUploadSizeBytes === overview.limits.appMaxFileSizeBytes,
+      detail: `${overview.limits.appMaxFileSizeBytes} app / ${overview.limits.settingsMaxFileSizeBytes ?? "—"} settings / ${overview.limits.rateLimitMaxUploadSizeBytes ?? "—"} rate`,
+    },
+    {
+      key: "no_missing_objects",
+      label: "Indexed files exist in storage",
+      ok: overview.consistency.missingObjects === 0,
+      detail: `${overview.consistency.missingObjects} missing indexed object(s)`,
+    },
+    {
+      key: "no_unindexed_objects",
+      label: "Storage objects are indexed",
+      ok: overview.consistency.unindexedObjects === 0,
+      detail: `${overview.consistency.unindexedObjects} unindexed object(s)`,
+    },
+  ];
+
+  return {
+    ok: true as const,
+    checks,
+    passed: checks.filter((check) => check.ok).length,
+    failed: checks.filter((check) => !check.ok).length,
+  };
+});
+
+// ============ Phase I: System Health & Settings ==========
+
+function hasEnv(name: string) {
+  return typeof process !== "undefined" && Boolean(process.env[name]);
+}
+
+export const adminSystemHealth = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  const staleCutoff = new Date(Date.now() - 15 * 60_000).toISOString();
+  const serviceRoleConfigured = hasEnv("SUPABASE_SERVICE_ROLE_KEY") || hasEnv("NTC_SUPABASE_SERVICE_ROLE_KEY");
+
+  const queries = await Promise.allSettled([
+    supabaseAdmin.from("admin_settings").select("*").eq("id", 1).maybeSingle(),
+    supabaseAdmin.from("rate_limit_config").select("*").eq("id", 1).maybeSingle(),
+    supabaseAdmin.from("dashboards").select("*", { count: "exact", head: true }),
+    supabaseAdmin.from("dashboards").select("*", { count: "exact", head: true }).eq("status", "active"),
+    supabaseAdmin.from("dashboards").select("*", { count: "exact", head: true }).neq("status", "active"),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("status", "active"),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("status", "closed"),
+    supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("status", "active").gte("last_activity", staleCutoff),
+    supabaseAdmin.from("messages").select("*", { count: "exact", head: true }),
+    supabaseAdmin.from("messages").select("*", { count: "exact", head: true }).gte("created_at", dayStart),
+    supabaseAdmin.from("messages").select("*", { count: "exact", head: true }).not("attachment_path", "is", null),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "queued"),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "running"),
+    supabaseAdmin.from("cleanup_jobs").select("*", { count: "exact", head: true }).eq("status", "failed"),
+    supabaseAdmin.from("security_events").select("*", { count: "exact", head: true }).eq("status", "open"),
+    supabaseAdmin.from("admin_audit_log").select("*", { count: "exact", head: true }).gte("created_at", dayStart),
+    supabaseAdmin.storage.getBucket(STORAGE_BUCKET),
+  ]);
+
+  const valueAt = <T,>(index: number): T | null => {
+    const entry = queries[index];
+    if (!entry || entry.status !== "fulfilled") return null;
+    return entry.value as T;
+  };
+  const countAt = (index: number) => valueAt<{ count: number | null; error: unknown }>(index)?.count ?? 0;
+  const errorAt = (index: number) => Boolean(valueAt<{ error: unknown }>(index)?.error) || queries[index]?.status === "rejected";
+
+  const settings = valueAt<{ data: Record<string, unknown> | null; error: unknown }>(0)?.data ?? null;
+  const rateLimits = valueAt<{ data: Record<string, unknown> | null; error: unknown }>(1)?.data ?? null;
+  const bucket = valueAt<{ data: { id: string; name: string; public: boolean; file_size_limit?: number | null } | null; error: unknown }>(17)?.data ?? null;
+
+  const dbErrors = queries.filter((_, index) => index < 17 && errorAt(index)).length;
+  const env = [
+    { key: "SUPABASE_URL", label: "Supabase URL", ok: hasEnv("SUPABASE_URL"), critical: true },
+    { key: "SUPABASE_SERVICE_ROLE_KEY", label: "Service role key", ok: serviceRoleConfigured, critical: true },
+    { key: "SESSION_SECRET", label: "Session secret", ok: hasEnv("SESSION_SECRET"), critical: true },
+    { key: "ADMIN_SEED_EMAIL", label: "Seed admin email", ok: hasEnv("ADMIN_SEED_EMAIL"), critical: false },
+    { key: "ADMIN_SEED_PIN", label: "Seed admin PIN", ok: hasEnv("ADMIN_SEED_PIN"), critical: false },
+  ];
+
+  const settingsMaxFileSize = typeof settings?.max_file_size_bytes === "number" ? settings.max_file_size_bytes : null;
+  const rateLimitMaxUploadSize = typeof rateLimits?.max_upload_size_bytes === "number" ? rateLimits.max_upload_size_bytes : null;
+  const checks = [
+    {
+      key: "database",
+      label: "Database reachable",
+      ok: dbErrors === 0,
+      detail: dbErrors === 0 ? "All admin probes succeeded" : `${dbErrors} probe(s) failed`,
+      severity: "critical" as const,
+    },
+    {
+      key: "service_role",
+      label: "Service role configured",
+      ok: serviceRoleConfigured,
+      detail: serviceRoleConfigured ? "Server can bypass locked-down RLS" : "Set SUPABASE_SERVICE_ROLE_KEY or NTC_SUPABASE_SERVICE_ROLE_KEY",
+      severity: "critical" as const,
+    },
+    {
+      key: "sessions",
+      label: "Session secret configured",
+      ok: hasEnv("SESSION_SECRET"),
+      detail: hasEnv("SESSION_SECRET") ? "Admin cookies can be encrypted" : "SESSION_SECRET is missing",
+      severity: "critical" as const,
+    },
+    {
+      key: "storage_private",
+      label: "Storage bucket is private",
+      ok: bucket?.public === false,
+      detail: bucket ? (bucket.public ? "Bucket is public" : "Bucket is private") : "Bucket not found",
+      severity: "critical" as const,
+    },
+    {
+      key: "upload_limits",
+      label: "Upload limits aligned",
+      ok: settingsMaxFileSize === 10 * 1024 * 1024 && rateLimitMaxUploadSize === 10 * 1024 * 1024,
+      detail: `settings ${settingsMaxFileSize ?? "—"} / rate ${rateLimitMaxUploadSize ?? "—"}`,
+      severity: "warning" as const,
+    },
+    {
+      key: "cleanup_failures",
+      label: "No failed cleanup jobs",
+      ok: countAt(14) === 0,
+      detail: `${countAt(14)} failed job(s)` ,
+      severity: "warning" as const,
+    },
+    {
+      key: "security_events",
+      label: "No open security events",
+      ok: countAt(15) === 0,
+      detail: `${countAt(15)} open event(s)`,
+      severity: "warning" as const,
+    },
+  ];
+
+  return {
+    ok: true as const,
+    generatedAt: new Date().toISOString(),
+    runtime: {
+      uptimeSeconds: typeof process !== "undefined" && typeof process.uptime === "function" ? Math.round(process.uptime()) : null,
+      nodeEnv: typeof process !== "undefined" ? process.env.NODE_ENV ?? null : null,
+    },
+    env,
+    checks,
+    status: checks.some((c) => !c.ok && c.severity === "critical")
+      ? "critical"
+      : checks.some((c) => !c.ok)
+        ? "warning"
+        : "healthy",
+    metrics: {
+      dashboardsTotal: countAt(2),
+      dashboardsActive: countAt(3),
+      dashboardsInactive: countAt(4),
+      conversationsTotal: countAt(5),
+      conversationsActive: countAt(6),
+      conversationsClosed: countAt(7),
+      conversationsActiveRecently: countAt(8),
+      messagesTotal: countAt(9),
+      messagesToday: countAt(10),
+      filesIndexed: countAt(11),
+      cleanupQueued: countAt(12),
+      cleanupRunning: countAt(13),
+      cleanupFailed: countAt(14),
+      openSecurityEvents: countAt(15),
+      auditEventsToday: countAt(16),
+    },
+    storage: bucket
+      ? {
+          id: bucket.id,
+          name: bucket.name,
+          public: bucket.public,
+          fileSizeLimit: bucket.file_size_limit ?? null,
+        }
+      : null,
+  };
+});
+
+export const adminGetSystemSettings = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.from("admin_settings").select("*").eq("id", 1).maybeSingle();
+  if (error) return { ok: false as const, error: "QUERY_FAILED" };
+  return { ok: true as const, row: data };
+});
+
+export const adminUpdateSystemSettings = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        platform_name: z.string().trim().min(1).max(80),
+        maintenance_mode: z.boolean(),
+        default_dashboard_duration_seconds: z.number().int().min(300).max(30 * 86_400),
+        max_dashboard_duration_seconds: z.number().int().min(300).max(365 * 86_400),
+        max_file_size_bytes: z.number().int().min(1024).max(100 * 1024 * 1024),
+        allowed_file_types: z.array(z.string().trim().min(1).max(120)).min(1).max(50),
+        cleanup_schedule_minutes: z.number().int().min(1).max(24 * 60),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (data.default_dashboard_duration_seconds > data.max_dashboard_duration_seconds) {
+      return { ok: false as const, error: "DEFAULT_DURATION_EXCEEDS_MAX" };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: before } = await supabaseAdmin.from("admin_settings").select("*").eq("id", 1).maybeSingle();
+    const { data: row, error } = await supabaseAdmin
+      .from("admin_settings")
+      .update({ ...data, updated_at: new Date().toISOString() })
+      .eq("id", 1)
+      .select("*")
+      .single();
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+    await audit("system.settings_update", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "admin_settings",
+      targetId: "1",
+      before,
+      after: row,
+    });
+    return { ok: true as const, row };
   });
