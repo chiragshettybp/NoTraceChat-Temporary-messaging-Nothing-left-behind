@@ -890,10 +890,14 @@ function ConversationPanel({
   }
 
   async function doClose() {
+    // Optimistically remove from list & clear selection immediately so the UI
+    // reflects the closure even if realtime is delayed or the server call fails.
+    onClosed();
     try {
       await close({ data: { dashboardId, conversationId: convo.id } });
-      onClosed();
-    } catch { /* noop */ }
+    } catch (e) {
+      console.error("close conversation failed", e);
+    }
   }
 
   return (
