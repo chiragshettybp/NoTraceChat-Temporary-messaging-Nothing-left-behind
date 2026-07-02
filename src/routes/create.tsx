@@ -209,14 +209,14 @@ function PinField({
   return (
     <InputOTP
       id={id}
-      maxLength={6}
+      maxLength={8}
       value={value}
-      onChange={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))}
+      onChange={(v) => onChange(v.replace(/\D/g, "").slice(0, 8))}
       inputMode="numeric"
       pattern="[0-9]*"
     >
-      <InputOTPGroup className="w-full justify-between gap-2">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
+      <InputOTPGroup className="w-full justify-between gap-1.5">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
           <MaskedSlot key={i} index={i} masked={masked} hasValue={i < value.length} />
         ))}
       </InputOTPGroup>
