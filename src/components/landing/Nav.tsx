@@ -19,7 +19,7 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-40 safe-top border-b border-white/10 bg-background/40 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_8px_24px_-12px_rgba(0,0,0,0.5)]">
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/[0.06] to-transparent" />
-      <div className="w-full px-4 sm:px-6">
+      <div className="relative w-full px-4 sm:px-6">
         <nav className="flex h-14 items-center justify-between">
           <Link to="/" className="flex items-center gap-2 press-scale">
             <Logo className="h-8 w-8" />
