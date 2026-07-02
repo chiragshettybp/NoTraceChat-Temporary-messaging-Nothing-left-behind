@@ -74,6 +74,16 @@ function upsertMsg(prev: Msg[], m: Msg): Msg[] {
   return sortMsgs([...prev, m]);
 }
 
+function attachmentFromMsg(m: Msg): AttachmentDraft | null {
+  if (!m.attachment_path || !m.attachment_name) return null;
+  return {
+    attachment_path: m.attachment_path,
+    attachment_name: m.attachment_name,
+    attachment_type: m.attachment_type,
+    attachment_size: m.attachment_size,
+  };
+}
+
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
@@ -327,12 +337,7 @@ function DashboardPage() {
         n.delete(m.id);
         return n;
       });
-      void attemptHostSend(m.conversation_id, m.id, m.body, {
-        attachment_path: m.attachment_path,
-        attachment_name: m.attachment_name,
-        attachment_type: m.attachment_type,
-        attachment_size: m.attachment_size,
-      });
+      void attemptHostSend(m.conversation_id, m.id, m.body, attachmentFromMsg(m));
     },
     [attemptHostSend],
   );
@@ -424,7 +429,7 @@ function DashboardPage() {
                 failedIds={failedIds}
                 visitorOnline={visitorOnline}
                 visitorTyping={visitorTyping}
-                onSend={(text, file) => void doHostSend(selected.id, text, file)}
+                onSend={(text, file) => doHostSend(selected.id, text, file)}
                 onRetry={retryHostMessage}
                 onTyping={sendHostTyping}
                 onClosed={() => setSelectedId(null)}
@@ -718,7 +723,7 @@ function ConversationPanel({
   failedIds: Set<string>;
   visitorOnline: boolean;
   visitorTyping: boolean;
-  onSend: (text: string, file?: File | null) => void;
+  onSend: (text: string, file?: File | null) => Promise<void>;
   onRetry: (m: Msg) => void;
   onTyping: (state: "start" | "stop") => void;
   onClosed: () => void;

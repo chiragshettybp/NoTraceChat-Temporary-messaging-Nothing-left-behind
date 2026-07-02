@@ -56,6 +56,16 @@ function upsertMsg(prev: Msg[], m: Msg): Msg[] {
   }
   return sortMsgs([...prev, m]);
 }
+
+function attachmentFromMsg(m: Msg): AttachmentDraft | null {
+  if (!m.attachment_path || !m.attachment_name) return null;
+  return {
+    attachment_path: m.attachment_path,
+    attachment_name: m.attachment_name,
+    attachment_type: m.attachment_type,
+    attachment_size: m.attachment_size,
+  };
+}
 type Phase =
   | "connecting"
   | "waiting"
@@ -413,12 +423,7 @@ function VisitorChatPage() {
         n.delete(m.id);
         return n;
       });
-      void attemptSend(m.id, m.body, {
-        attachment_path: m.attachment_path,
-        attachment_name: m.attachment_name,
-        attachment_type: m.attachment_type,
-        attachment_size: m.attachment_size,
-      });
+      void attemptSend(m.id, m.body, attachmentFromMsg(m));
     },
     [attemptSend],
   );
