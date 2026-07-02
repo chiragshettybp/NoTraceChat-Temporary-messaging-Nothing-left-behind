@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import { ensureChatFilesBucket, getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
