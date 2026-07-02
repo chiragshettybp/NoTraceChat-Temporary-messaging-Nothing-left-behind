@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.health_cron_last_run(text) FROM anon, authenticated;
