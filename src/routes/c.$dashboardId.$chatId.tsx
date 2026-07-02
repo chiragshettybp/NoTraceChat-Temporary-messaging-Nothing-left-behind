@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { AlertTriangle, Loader2, Lock, Paperclip, RefreshCw, Send, ShieldCheck, WifiOff, X } from "lucide-react";
@@ -12,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
+import { ensureChatFilesBucket } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
   isTerminalSendError,
@@ -84,6 +86,7 @@ function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
   const _navigate = useNavigate();
   void _navigate;
+  const ensureFiles = useServerFn(ensureChatFilesBucket);
 
   const [phase, setPhase] = useState<Phase>("connecting");
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -390,6 +393,7 @@ function VisitorChatPage() {
     let attachment: AttachmentDraft | null = null;
     try {
       if (file) {
+        await ensureFiles();
         attachment = await uploadChatFile({ dashboardId, conversationId: chatId, sender: "visitor", file });
       }
     } catch (e) {
