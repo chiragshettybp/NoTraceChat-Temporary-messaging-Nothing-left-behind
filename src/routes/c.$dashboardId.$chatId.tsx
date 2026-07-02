@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
-import { ensureChatFilesBucket } from "@/lib/dashboards.functions";
+import { ensureChatFilesBucket, sendVisitorMessage } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
   isTerminalSendError,
