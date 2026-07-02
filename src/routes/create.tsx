@@ -105,6 +105,20 @@ function CreateDashboardPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-8">
+              {/* Company name */}
+              <div className="space-y-2">
+                <Label htmlFor="company">Company name <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                <Input
+                  id="company"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value.slice(0, 80))}
+                  placeholder="e.g. Acme Inc."
+                  maxLength={80}
+                  autoComplete="organization"
+                />
+                <p className="text-xs text-muted-foreground">Shown to visitors instead of "host". You can change this later.</p>
+              </div>
+
               {/* PIN */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
