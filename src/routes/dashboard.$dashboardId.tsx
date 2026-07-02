@@ -1,16 +1,53 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckCircle2, Copy } from "lucide-react";
-import { useState } from "react";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Clock, Copy, QrCode, Search, Settings2, X, Send, Trash2, ShieldAlert,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu,
+} from "lucide-react";
+import QRCode from "qrcode";
 
 import { PageShell } from "@/components/landing/PageShell";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  getHostDashboard, sendHostMessage, updateDashboardSettings,
+  closeConversation, endDashboard, markConversationRead,
+} from "@/lib/dashboards.functions";
+
+type Convo = {
+  id: string;
+  anon_number: number;
+  status: string;
+  unread_host: number;
+  last_activity: string;
+  created_at: string;
+};
+type Msg = {
+  id: string;
+  conversation_id: string;
+  sender: "host" | "visitor";
+  body: string;
+  created_at: string;
+};
+type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
 
 export const Route = createFileRoute("/dashboard/$dashboardId")({
-  head: ({ params }) => ({
+  head: () => ({
     meta: [
-      { title: "Your Dashboard — NoTraceChat" },
-      { name: "description", content: `Temporary dashboard ${params.dashboardId}.` },
+      { title: "Dashboard — NoTraceChat" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -19,59 +56,611 @@ export const Route = createFileRoute("/dashboard/$dashboardId")({
 
 function DashboardPage() {
   const { dashboardId } = Route.useParams();
-  const [copied, setCopied] = useState(false);
+  const router = useRouter();
+  const getMeta = useServerFn(getHostDashboard);
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(dashboardId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* noop */
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Convo[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [rtStatus, setRtStatus] = useState<"connecting" | "online" | "offline">("connecting");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Load metadata (session-gated)
+  useEffect(() => {
+    let alive = true;
+    getMeta({ data: { dashboardId } })
+      .then((m) => alive && setMeta(m))
+      .catch((e) => {
+        const msg = e instanceof Error ? e.message : "";
+        if (msg === "UNAUTHORIZED") router.navigate({ to: "/unlock" });
+        else if (msg === "EXPIRED") router.navigate({ to: "/expired" });
+        else setError("Unable to load dashboard.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [dashboardId, getMeta, router]);
+
+  // Initial conversations fetch
+  useEffect(() => {
+    if (!meta) return;
+    supabase
+      .from("conversations")
+      .select("id, anon_number, status, unread_host, last_activity, created_at")
+      .eq("dashboard_id", dashboardId)
+      .order("last_activity", { ascending: false })
+      .then(({ data }) => setConversations((data as Convo[]) ?? []));
+  }, [meta, dashboardId]);
+
+  // Realtime: conversations + messages for this dashboard
+  useEffect(() => {
+    if (!meta) return;
+    const channel = supabase
+      .channel(`dash:${dashboardId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversations", filter: `dashboard_id=eq.${dashboardId}` },
+        (payload) => {
+          setConversations((prev) => {
+            if (payload.eventType === "INSERT") {
+              return [payload.new as Convo, ...prev];
+            }
+            if (payload.eventType === "UPDATE") {
+              return prev
+                .map((c) => (c.id === (payload.new as Convo).id ? (payload.new as Convo) : c))
+                .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1));
+            }
+            if (payload.eventType === "DELETE") {
+              const oldId = (payload.old as Convo).id;
+              setSelectedId((sel) => (sel === oldId ? null : sel));
+              return prev.filter((c) => c.id !== oldId);
+            }
+            return prev;
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `dashboard_id=eq.${dashboardId}` },
+        (payload) => {
+          const m = payload.new as Msg;
+          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") setRtStatus("online");
+        else if (status === "CLOSED" || status === "CHANNEL_ERROR") setRtStatus("offline");
+      });
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [meta, dashboardId]);
+
+  // Load messages when selection changes
+  useEffect(() => {
+    if (!selectedId) {
+      setMessages([]);
+      return;
     }
+    supabase
+      .from("messages")
+      .select("id, conversation_id, sender, body, created_at")
+      .eq("conversation_id", selectedId)
+      .order("created_at", { ascending: true })
+      .then(({ data }) => setMessages((data as Msg[]) ?? []));
+  }, [selectedId]);
+
+  if (error) {
+    return (
+      <PageShell>
+        <div className="mx-auto max-w-md p-8">
+          <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+        </div>
+      </PageShell>
+    );
   }
+  if (!meta) {
+    return (
+      <PageShell>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      </PageShell>
+    );
+  }
+
+  const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
   return (
     <PageShell>
-      <section className="mx-auto w-full max-w-2xl px-4 py-16">
-        <Card className="lg-glass border-border/60">
-          <CardHeader>
-            <div className="mb-2 inline-flex items-center gap-2 text-primary">
-              <CheckCircle2 className="h-4 w-4" />
-              <span className="text-xs font-medium uppercase tracking-wide">Dashboard created</span>
+      <div className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-7xl gap-3 px-3 pb-3 lg:h-[calc(100dvh-5rem)] lg:px-4 lg:pb-4">
+        {/* Mobile drawer trigger */}
+        <div className="lg:hidden fixed bottom-4 left-4 z-30">
+          <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+            <SheetTrigger asChild>
+              <Button size="icon" variant="secondary" className="lg-material h-11 w-11 rounded-full shadow-lg">
+                <Menu className="h-5 w-5" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[88vw] max-w-sm p-0">
+              <SheetHeader className="border-b p-4"><SheetTitle>Dashboard</SheetTitle></SheetHeader>
+              <SidebarInner
+                meta={meta}
+                setMeta={setMeta}
+                dashboardId={dashboardId}
+                conversations={conversations}
+                selectedId={selectedId}
+                onSelect={(id) => {
+                  setSelectedId(id);
+                  setDrawerOpen(false);
+                }}
+                rtStatus={rtStatus}
+                router={router}
+              />
+            </SheetContent>
+          </Sheet>
+        </div>
+
+        {/* Left sidebar */}
+        <aside className="hidden lg:flex w-80 shrink-0 flex-col">
+          <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
+            <SidebarInner
+              meta={meta}
+              setMeta={setMeta}
+              dashboardId={dashboardId}
+              conversations={conversations}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              rtStatus={rtStatus}
+              router={router}
+            />
+          </Card>
+        </aside>
+
+        {/* Center */}
+        <main className="flex min-w-0 flex-1 flex-col">
+          <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
+            {selected ? (
+              <ConversationPanel
+                key={selected.id}
+                dashboardId={dashboardId}
+                convo={selected}
+                messages={messages.filter((m) => m.conversation_id === selected.id)}
+                onClosed={() => setSelectedId(null)}
+              />
+            ) : (
+              <EmptyCenter count={conversations.length} publicChatCode={meta.publicChatCode} />
+            )}
+          </Card>
+        </main>
+
+        {/* Right details */}
+        {selected && (
+          <aside className="hidden xl:flex w-72 shrink-0 flex-col">
+            <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-4">
+              <DetailsPanel convo={selected} messageCount={messages.filter((m) => m.conversation_id === selected.id).length} rtStatus={rtStatus} />
+            </Card>
+          </aside>
+        )}
+      </div>
+    </PageShell>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function SidebarInner({
+  meta, setMeta, dashboardId, conversations, selectedId, onSelect, rtStatus, router,
+}: {
+  meta: Meta;
+  setMeta: (m: Meta) => void;
+  dashboardId: string;
+  conversations: Convo[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  rtStatus: "connecting" | "online" | "offline";
+  router: ReturnType<typeof useRouter>;
+}) {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((c) => String(c.anon_number).includes(q));
+  }, [conversations, query]);
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-border/60 p-4">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className={cn("h-2 w-2 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
+          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}
+          <span className="ml-auto font-mono text-[10px] uppercase tracking-wider">{dashboardId.slice(0, 6)}…</span>
+        </div>
+        <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
+        <ShareBlock code={meta.publicChatCode} />
+      </div>
+
+      <div className="border-b border-border/60 p-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by number…"
+            className="pl-9"
+          />
+        </div>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="p-2">
+          {filtered.length === 0 ? (
+            <div className="p-6 text-center text-xs text-muted-foreground">
+              No conversations yet. Share your link — new chats appear here in real time.
             </div>
-            <CardTitle>Save your Dashboard ID</CardTitle>
-            <CardDescription>
-              You'll need this ID and your PIN to sign back in. We can't recover it if lost.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="rounded-xl border border-border/60 bg-card/40 p-4">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Dashboard ID</p>
-              <div className="mt-2 flex items-center gap-2">
-                <code className="flex-1 break-all font-mono text-lg text-foreground">{dashboardId}</code>
-                <Button size="sm" variant="outline" onClick={copy}>
-                  <Copy className="mr-1.5 h-3.5 w-3.5" />
-                  {copied ? "Copied" : "Copy"}
+          ) : (
+            filtered.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => onSelect(c.id)}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                  selectedId === c.id ? "bg-card/80" : "hover:bg-card/40",
+                )}
+              >
+                <div className="ds-tile tint-indigo h-9 w-9 shrink-0">
+                  <MessageSquare className="h-4 w-4 text-white" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">Anonymous #{c.anon_number}</span>
+                    {c.unread_host > 0 && <Badge className="ml-auto h-5 px-1.5 text-[10px]">{c.unread_host}</Badge>}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {new Date(c.last_activity).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </ScrollArea>
+
+      <SettingsAndEnd meta={meta} setMeta={setMeta} dashboardId={dashboardId} router={router} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const remaining = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now) / 1000));
+  useEffect(() => {
+    if (remaining === 0) onExpire();
+  }, [remaining, onExpire]);
+  const h = Math.floor(remaining / 3600);
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+  const label = h > 0 ? `${h}h ${m}m ${s.toString().padStart(2, "0")}s` : `${m}:${s.toString().padStart(2, "0")}`;
+  return (
+    <div className="mt-3 flex items-center gap-2">
+      <Clock className="h-4 w-4 text-primary" />
+      <span className="font-mono text-lg font-semibold tabular-nums text-foreground">{label}</span>
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">remaining</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function ShareBlock({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+
+  const link = typeof window !== "undefined" ? `${window.location.origin}/c/${code}` : `/c/${code}`;
+
+  const copy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* noop */ }
+  }, [link]);
+
+  useEffect(() => {
+    if (!qrOpen) return;
+    QRCode.toDataURL(link, { width: 512, margin: 1, color: { dark: "#000000", light: "#ffffff" } })
+      .then(setQrDataUrl).catch(() => setQrDataUrl(""));
+  }, [qrOpen, link]);
+
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-2 py-1.5">
+        <code className="flex-1 truncate font-mono text-xs text-foreground">{link}</code>
+        <button onClick={copy} className="text-muted-foreground transition-colors hover:text-foreground">
+          {copied ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+        </button>
+      </div>
+      <Sheet open={qrOpen} onOpenChange={setQrOpen}>
+        <SheetTrigger asChild>
+          <Button size="sm" variant="outline" className="w-full">
+            <QrCode className="mr-2 h-4 w-4" /> QR Code
+          </Button>
+        </SheetTrigger>
+        <SheetContent side="right" className="w-full sm:max-w-md">
+          <SheetHeader><SheetTitle>Public chat QR</SheetTitle></SheetHeader>
+          <div className="mt-6 flex flex-col items-center gap-4">
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="Public chat QR code" className="h-64 w-64 rounded-xl bg-white p-3" />
+            ) : (
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            )}
+            <code className="break-all text-center font-mono text-xs text-muted-foreground">{link}</code>
+            {qrDataUrl && (
+              <a href={qrDataUrl} download={`ntc-${code}.png`}>
+                <Button size="sm" variant="outline">Download PNG</Button>
+              </a>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function SettingsAndEnd({
+  meta, setMeta, dashboardId, router,
+}: { meta: Meta; setMeta: (m: Meta) => void; dashboardId: string; router: ReturnType<typeof useRouter> }) {
+  const [open, setOpen] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [pin, setPin] = useState("");
+  const [endErr, setEndErr] = useState<string | null>(null);
+  const [ending, setEnding] = useState(false);
+  const save = useServerFn(updateDashboardSettings);
+  const end = useServerFn(endDashboard);
+
+  const toggle = async (key: string, value: boolean) => {
+    const prev = meta.settings;
+    setMeta({ ...meta, settings: { ...prev, [key]: value } });
+    try {
+      const res = await save({ data: { dashboardId, settings: { [key]: value } } });
+      setMeta({ ...meta, settings: res.settings });
+    } catch {
+      setMeta({ ...meta, settings: prev });
+    }
+  };
+
+  const doEnd = async () => {
+    if (!/^\d{6}$/.test(pin)) return;
+    setEnding(true);
+    setEndErr(null);
+    try {
+      await end({ data: { dashboardId, pin } });
+      router.navigate({ to: "/expired" });
+    } catch (e) {
+      setEndErr(e instanceof Error ? e.message : "Failed to end dashboard");
+      setEnding(false);
+    }
+  };
+
+  return (
+    <div className="border-t border-border/60">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2 px-4 py-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Settings2 className="h-4 w-4" /> Settings & danger zone
+      </button>
+      {open && (
+        <div className="space-y-4 px-4 pb-4">
+          {["realtime", "typing", "notifications", "files"].map((k) => (
+            <div key={k} className="flex items-center justify-between">
+              <Label htmlFor={`s-${k}`} className="text-xs capitalize text-muted-foreground">{k}</Label>
+              <Switch
+                id={`s-${k}`}
+                checked={Boolean(meta.settings[k])}
+                onCheckedChange={(v) => toggle(k, v)}
+              />
+            </div>
+          ))}
+          <Separator />
+          {!confirmEnd ? (
+            <Button variant="destructive" size="sm" className="w-full" onClick={() => setConfirmEnd(true)}>
+              <ShieldAlert className="mr-2 h-4 w-4" /> End dashboard
+            </Button>
+          ) : (
+            <div className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+              <p className="text-xs text-muted-foreground">
+                This deletes the dashboard and every conversation. Enter your PIN to confirm.
+              </p>
+              <InputOTP maxLength={6} value={pin} onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 6))}>
+                <InputOTPGroup className="w-full justify-between gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <InputOTPSlot key={i} index={i} className="h-10 flex-1" />
+                  ))}
+                </InputOTPGroup>
+              </InputOTP>
+              {endErr && <p className="text-xs text-destructive">{endErr}</p>}
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" className="flex-1" onClick={() => { setConfirmEnd(false); setPin(""); setEndErr(null); }} disabled={ending}>
+                  Cancel
+                </Button>
+                <Button size="sm" variant="destructive" className="flex-1" onClick={doEnd} disabled={pin.length !== 6 || ending}>
+                  {ending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm"}
                 </Button>
               </div>
             </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
-            <p className="text-sm text-muted-foreground">
-              The full dashboard experience (chat inbox, sharing, realtime) is being built next.
-            </p>
+// ---------------------------------------------------------------------------
 
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link to="/">Home</Link>
-              </Button>
-              <Button asChild>
-                <Link to="/unlock">Sign in to a dashboard</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-    </PageShell>
+function ConversationPanel({
+  dashboardId, convo, messages, onClosed,
+}: { dashboardId: string; convo: Convo; messages: Msg[]; onClosed: () => void }) {
+  const send = useServerFn(sendHostMessage);
+  const markRead = useServerFn(markConversationRead);
+  const close = useServerFn(closeConversation);
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages.length]);
+
+  useEffect(() => {
+    if (convo.unread_host > 0) markRead({ data: { dashboardId, conversationId: convo.id } }).catch(() => {});
+  }, [convo.id, convo.unread_host, dashboardId, markRead]);
+
+  async function doSend() {
+    const trimmed = body.trim();
+    if (!trimmed || sending) return;
+    setSending(true);
+    try {
+      await send({ data: { dashboardId, conversationId: convo.id, body: trimmed } });
+      setBody("");
+    } catch { /* noop */ } finally {
+      setSending(false);
+    }
+  }
+
+  async function doClose() {
+    try {
+      await close({ data: { dashboardId, conversationId: convo.id } });
+      onClosed();
+    } catch { /* noop */ }
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
+        <div className="ds-tile tint-indigo h-9 w-9"><MessageSquare className="h-4 w-4 text-white" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">Anonymous #{convo.anon_number}</div>
+          <div className="text-[11px] text-muted-foreground">Started {new Date(convo.created_at).toLocaleString()}</div>
+        </div>
+        {!confirmClose ? (
+          <Button size="sm" variant="ghost" onClick={() => setConfirmClose(true)}>
+            <X className="mr-1 h-4 w-4" /> Close
+          </Button>
+        ) : (
+          <div className="flex items-center gap-1">
+            <Button size="sm" variant="ghost" onClick={() => setConfirmClose(false)}>Cancel</Button>
+            <Button size="sm" variant="destructive" onClick={doClose}>
+              <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
+        {messages.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+            No messages yet — say hello.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {messages.map((m) => (
+              <div key={m.id} className={cn("flex", m.sender === "host" ? "justify-end" : "justify-start")}>
+                <div className={cn(
+                  "max-w-[75%] rounded-2xl px-3.5 py-2 text-sm",
+                  m.sender === "host" ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
+                )}>
+                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                  <div className={cn("mt-1 text-[10px]", m.sender === "host" ? "text-primary-foreground/70" : "text-muted-foreground")}>
+                    {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-border/60 p-3">
+        <div className="flex items-end gap-2">
+          <Textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                doSend();
+              }
+            }}
+            placeholder="Reply to Anonymous…"
+            rows={1}
+            className="max-h-40 min-h-[44px] resize-none"
+          />
+          <Button onClick={doSend} disabled={!body.trim() || sending} size="icon" className="h-11 w-11 shrink-0">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function EmptyCenter({ count, publicChatCode }: { count: number; publicChatCode: string }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+      <div className="ds-tile tint-indigo h-12 w-12"><MessageSquare className="h-5 w-5 text-white" /></div>
+      <h2 className="text-lg font-semibold">
+        {count === 0 ? "Waiting for your first chat" : "Select a conversation"}
+      </h2>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        Share your public code <span className="font-mono text-foreground">{publicChatCode}</span> — incoming
+        conversations appear here in real time.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function DetailsPanel({
+  convo, messageCount, rtStatus,
+}: { convo: Convo; messageCount: number; rtStatus: string }) {
+  return (
+    <div className="flex h-full flex-col gap-4 text-sm">
+      <div>
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">Details</p>
+        <h3 className="mt-1 text-base font-semibold">Anonymous #{convo.anon_number}</h3>
+      </div>
+      <Separator />
+      <Row label="Chat ID" value={<code className="font-mono text-[11px]">{convo.id.slice(0, 8)}…</code>} />
+      <Row label="Started" value={new Date(convo.created_at).toLocaleString()} />
+      <Row label="Last activity" value={new Date(convo.last_activity).toLocaleTimeString()} />
+      <Row label="Messages" value={messageCount} />
+      <Row label="Status" value={<Badge variant="secondary">{convo.status}</Badge>} />
+      <Row label="Connection" value={<span className="flex items-center gap-1.5">{rtStatus === "online" ? <Wifi className="h-3.5 w-3.5 text-emerald-500" /> : <WifiOff className="h-3.5 w-3.5 text-destructive" />}{rtStatus}</span>} />
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right text-foreground">{value}</span>
+    </div>
   );
 }
