@@ -56,7 +56,8 @@ type Msg = {
   attachment_size: number | null;
   created_at: string;
 };
-type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
+type MetaResult = Awaited<ReturnType<typeof getHostDashboard>>;
+type Meta = Extract<MetaResult, { dashboardId: string }>;
 const HOST_DASHBOARD_KEY = "ntc_host_dashboard_id";
 
 // Realtime inserts can arrive out of order; sort by (created_at, id) so
@@ -198,7 +199,16 @@ function DashboardPage() {
     if (!dashboardId) return;
     let alive = true;
     getMeta({ data: { dashboardId } })
-      .then((m) => alive && setMeta(m))
+      .then((m) => {
+        if (!alive) return;
+        if ("error" in m) {
+          try { window.localStorage.removeItem(HOST_DASHBOARD_KEY); } catch { /* noop */ }
+          if (m.error === "UNAUTHORIZED") router.navigate({ to: "/unlock" });
+          else router.navigate({ to: "/expired" });
+          return;
+        }
+        setMeta(m);
+      })
       .catch((e) => {
         const msg = e instanceof Error ? e.message : "";
         if (msg === "UNAUTHORIZED") router.navigate({ to: "/unlock" });
