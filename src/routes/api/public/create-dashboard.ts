@@ -70,7 +70,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-export const Route = createFileRoute("/api/create-dashboard")({
+export const Route = createFileRoute("/api/public/create-dashboard")({
   server: {
     handlers: {
       POST: async ({ request }) => {

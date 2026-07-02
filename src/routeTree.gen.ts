@@ -20,9 +20,9 @@ import { Route as CreateRouteImport } from './routes/create'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
-import { Route as ApiCreateDashboardRouteImport } from './routes/api/create-dashboard'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
+import { Route as ApiPublicCreateDashboardRouteImport } from './routes/api/public/create-dashboard'
 
 const UnlockRoute = UnlockRouteImport.update({
   id: '/unlock',
@@ -79,11 +79,6 @@ const CDashboardIdRoute = CDashboardIdRouteImport.update({
   path: '/c/$dashboardId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiCreateDashboardRoute = ApiCreateDashboardRouteImport.update({
-  id: '/api/create-dashboard',
-  path: '/api/create-dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const CDashboardIdChatIdRoute = CDashboardIdChatIdRouteImport.update({
   id: '/$chatId',
   path: '/$chatId',
@@ -94,6 +89,12 @@ const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
   path: '/api/public/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCreateDashboardRoute =
+  ApiPublicCreateDashboardRouteImport.update({
+    id: '/api/public/create-dashboard',
+    path: '/api/public/create-dashboard',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -106,8 +107,8 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/api/create-dashboard': typeof ApiCreateDashboardRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/create-dashboard': typeof ApiPublicCreateDashboardRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
@@ -122,8 +123,8 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/api/create-dashboard': typeof ApiCreateDashboardRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/create-dashboard': typeof ApiPublicCreateDashboardRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
@@ -139,8 +140,8 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/api/create-dashboard': typeof ApiCreateDashboardRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/api/public/create-dashboard': typeof ApiPublicCreateDashboardRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
@@ -157,8 +158,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/ui'
     | '/unlock'
-    | '/api/create-dashboard'
     | '/c/$dashboardId'
+    | '/api/public/create-dashboard'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesByTo: FileRoutesByTo
@@ -173,8 +174,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/ui'
     | '/unlock'
-    | '/api/create-dashboard'
     | '/c/$dashboardId'
+    | '/api/public/create-dashboard'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   id:
@@ -189,8 +190,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/ui'
     | '/unlock'
-    | '/api/create-dashboard'
     | '/c/$dashboardId'
+    | '/api/public/create-dashboard'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesById: FileRoutesById
@@ -206,8 +207,8 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   UiRoute: typeof UiRoute
   UnlockRoute: typeof UnlockRoute
-  ApiCreateDashboardRoute: typeof ApiCreateDashboardRoute
   CDashboardIdRoute: typeof CDashboardIdRouteWithChildren
+  ApiPublicCreateDashboardRoute: typeof ApiPublicCreateDashboardRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
 }
 
@@ -290,13 +291,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CDashboardIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/create-dashboard': {
-      id: '/api/create-dashboard'
-      path: '/api/create-dashboard'
-      fullPath: '/api/create-dashboard'
-      preLoaderRoute: typeof ApiCreateDashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/c/$dashboardId/$chatId': {
       id: '/c/$dashboardId/$chatId'
       path: '/$chatId'
@@ -309,6 +303,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/health'
       fullPath: '/api/public/health'
       preLoaderRoute: typeof ApiPublicHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/create-dashboard': {
+      id: '/api/public/create-dashboard'
+      path: '/api/public/create-dashboard'
+      fullPath: '/api/public/create-dashboard'
+      preLoaderRoute: typeof ApiPublicCreateDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -337,20 +338,10 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   UiRoute: UiRoute,
   UnlockRoute: UnlockRoute,
-  ApiCreateDashboardRoute: ApiCreateDashboardRoute,
   CDashboardIdRoute: CDashboardIdRouteWithChildren,
+  ApiPublicCreateDashboardRoute: ApiPublicCreateDashboardRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
