@@ -871,3 +871,203 @@ export const adminDeleteFile = createServerFn({ method: "POST" })
     });
     return { ok: true as const };
   });
+
+// ============ Phase E: IP Management & Rate Limits ============
+
+const IP_RE = /^[0-9a-fA-F:.]{2,45}$/;
+
+export const adminListIpRecords = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(64).optional().default(""),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+        sort: z.enum(["last_seen", "request_count", "chats_created", "dashboards_created"]).optional().default("last_seen"),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+    let q = supabaseAdmin.from("ip_records").select("*", { count: "exact" });
+    if (data.q) q = q.ilike("ip", `%${data.q}%`);
+    const { data: rows, count, error } = await q.order(data.sort, { ascending: false }).range(from, to);
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+
+    const ips = (rows ?? []).map((r) => r.ip);
+    let blocks: Array<{ ip: string; kind: string; expires_at: string | null }> = [];
+    if (ips.length) {
+      const { data: b } = await supabaseAdmin
+        .from("ip_blocks")
+        .select("ip, kind, expires_at")
+        .in("ip", ips);
+      blocks = b ?? [];
+    }
+    const blockMap = new Map(blocks.map((b) => [b.ip, b]));
+    return {
+      ok: true as const,
+      rows: (rows ?? []).map((r) => ({ ...r, block: blockMap.get(r.ip) ?? null })),
+      count: count ?? 0,
+    };
+  });
+
+export const adminListIpBlocks = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(64).optional().default(""),
+        kind: z.enum(["all", "block", "shadow", "temp"]).optional().default("all"),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+    let q = supabaseAdmin.from("ip_blocks").select("*", { count: "exact" });
+    if (data.q) q = q.ilike("ip", `%${data.q}%`);
+    if (data.kind !== "all") q = q.eq("kind", data.kind);
+    const { data: rows, count, error } = await q.order("created_at", { ascending: false }).range(from, to);
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
+  });
+
+export const adminBlockIp = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        ip: z.string().trim().regex(IP_RE, "Invalid IP"),
+        kind: z.enum(["block", "shadow", "temp"]).default("block"),
+        reason: z.string().trim().max(500).optional().nullable(),
+        notes: z.string().trim().max(1000).optional().nullable(),
+        expiresInHours: z.number().int().min(0).max(24 * 365).optional().nullable(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const expires_at =
+      data.expiresInHours && data.expiresInHours > 0
+        ? new Date(Date.now() + data.expiresInHours * 3_600_000).toISOString()
+        : null;
+    const { data: row, error } = await supabaseAdmin
+      .from("ip_blocks")
+      .upsert(
+        {
+          ip: data.ip,
+          kind: data.kind,
+          reason: data.reason ?? null,
+          notes: data.notes ?? null,
+          expires_at,
+          created_by: admin.email,
+        },
+        { onConflict: "ip" },
+      )
+      .select("*")
+      .single();
+    if (error) return { ok: false as const, error: "INSERT_FAILED" };
+    await audit("ip.block", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "ip",
+      targetId: data.ip,
+      after: row,
+    });
+    return { ok: true as const, row };
+  });
+
+export const adminUnblockIp = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ ip: z.string().trim().regex(IP_RE, "Invalid IP") }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: before } = await supabaseAdmin
+      .from("ip_blocks")
+      .select("*")
+      .eq("ip", data.ip)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+    const { error } = await supabaseAdmin.from("ip_blocks").delete().eq("ip", data.ip);
+    if (error) return { ok: false as const, error: "DELETE_FAILED" };
+    await audit("ip.unblock", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "ip",
+      targetId: data.ip,
+      before,
+    });
+    return { ok: true as const };
+  });
+
+export const adminGetRateLimits = createServerFn({ method: "GET" }).handler(async () => {
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("rate_limit_config")
+    .select("*")
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) return { ok: false as const, error: "QUERY_FAILED" };
+  return { ok: true as const, row: data };
+});
+
+export const adminUpdateRateLimits = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        id: z.number().int(),
+        requests_per_minute: z.number().int().min(1).max(100_000),
+        requests_per_hour: z.number().int().min(1).max(10_000_000),
+        burst_limit: z.number().int().min(1).max(100_000),
+        cooldown_seconds: z.number().int().min(0).max(86_400),
+        temp_ban_seconds: z.number().int().min(0).max(30 * 86_400),
+        max_dashboards_per_ip: z.number().int().min(1).max(10_000),
+        max_chats_per_ip_per_hour: z.number().int().min(1).max(100_000),
+        max_messages_per_minute: z.number().int().min(1).max(100_000),
+        max_uploads_per_hour: z.number().int().min(1).max(100_000),
+        max_upload_size_bytes: z.number().int().min(1024).max(1024 * 1024 * 1024),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { id, ...rest } = data;
+    const { data: before } = await supabaseAdmin
+      .from("rate_limit_config")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    const { data: row, error } = await supabaseAdmin
+      .from("rate_limit_config")
+      .update({ ...rest, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .select("*")
+      .single();
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+    await audit("rate_limits.update", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "rate_limit_config",
+      targetId: String(id),
+      before,
+      after: row,
+    });
+    return { ok: true as const, row };
+  });
