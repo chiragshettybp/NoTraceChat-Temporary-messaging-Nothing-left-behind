@@ -310,7 +310,7 @@ function SidebarInner({
       <div className="border-b border-border/60 p-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className={cn("h-2 w-2 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
-          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}
+          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : rtStatus === "reconnecting" ? "Reconnecting" : "Connecting"}
           <span className="ml-auto font-mono text-[10px] uppercase tracking-wider">{dashboardId.slice(0, 6)}…</span>
         </div>
         <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
