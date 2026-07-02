@@ -925,6 +925,7 @@ export const signChatFileUpload = createServerFn({ method: "POST" })
 const signDownloadSchema = z.object({
   dashboardId: z.string().min(1).max(64),
   path: z.string().min(1).max(1024),
+  fileName: z.string().min(1).max(255).optional(),
 });
 
 export const signChatFileDownload = createServerFn({ method: "POST" })
@@ -942,9 +943,18 @@ export const signChatFileDownload = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: signed, error } = await supabaseAdmin.storage
-      .from(CHAT_FILES_BUCKET)
-      .createSignedUrl(data.path, 60 * 60);
-    if (error || !signed) return { signedUrl: null, error: "DOWNLOAD_URL_FAILED" as const };
-    return { signedUrl: signed.signedUrl, error: null };
+    // Also return a `downloadUrl` variant with Content-Disposition: attachment
+    // so the browser saves the file even when the link is opened cross-origin
+    // (the HTML `download` attribute is ignored across origins).
+    const bucket = supabaseAdmin.storage.from(CHAT_FILES_BUCKET);
+    const [{ data: viewSigned, error: viewErr }, { data: dlSigned }] = await Promise.all([
+      bucket.createSignedUrl(data.path, 60 * 60),
+      bucket.createSignedUrl(data.path, 60 * 60, { download: safeFileName(data.fileName ?? "file") }),
+    ]);
+    if (viewErr || !viewSigned) return { signedUrl: null, downloadUrl: null, error: "DOWNLOAD_URL_FAILED" as const };
+    return {
+      signedUrl: viewSigned.signedUrl,
+      downloadUrl: dlSigned?.signedUrl ?? viewSigned.signedUrl,
+      error: null,
+    };
   });
