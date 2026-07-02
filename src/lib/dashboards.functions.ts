@@ -145,7 +145,9 @@ export const createDashboard = createServerFn({ method: "POST" })
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
+      creator_hash: creatorHash,
     });
+
 
     if (error) {
       console.error("createDashboard insert failed", error);
