@@ -369,11 +369,13 @@ function VisitorChatPage() {
     setFileError(null);
     if (!next) {
       setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
     if (next.size > MAX_CHAT_FILE_BYTES) {
       setFile(null);
       setFileError("File is too large. Maximum size is 10 MB.");
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
     setFile(next);
@@ -411,6 +413,7 @@ function VisitorChatPage() {
     setBody("");
     setFile(null);
     setFileError(null);
+    if (fileRef.current) fileRef.current.value = "";
     await attemptSend(clientId, text, attachment);
     setSending(false);
   }
