@@ -491,6 +491,16 @@ export const sendHostMessage = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!convo || convo.status !== "active") throw new Error("Conversation unavailable");
 
+    // Rate limit: max 30 host messages per minute per conversation
+    const since = new Date(Date.now() - 60_000).toISOString();
+    const { count } = await supabaseAdmin
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", data.conversationId)
+      .eq("sender", "host")
+      .gte("created_at", since);
+    if ((count ?? 0) >= 30) throw new Error("RATE_LIMITED");
+
     const { error } = await supabaseAdmin.from("messages").insert({
       conversation_id: data.conversationId,
       dashboard_id: data.dashboardId,
@@ -498,6 +508,7 @@ export const sendHostMessage = createServerFn({ method: "POST" })
       body: data.body,
     });
     if (error) throw new Error("Failed to send message");
+
     await supabaseAdmin
       .from("conversations")
       .update({ last_activity: new Date().toISOString(), unread_host: 0 })
