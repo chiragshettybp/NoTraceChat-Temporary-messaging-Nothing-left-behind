@@ -97,7 +97,7 @@ function DashboardPage() {
 
   // Initial conversations fetch
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || !dashboardId) return;
     supabase
       .from("conversations")
       .select("id, anon_number, status, unread_host, last_activity, created_at")
