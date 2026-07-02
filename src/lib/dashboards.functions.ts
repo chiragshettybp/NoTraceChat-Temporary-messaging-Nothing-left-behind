@@ -87,6 +87,7 @@ const createSchema = z.object({
   durationSeconds: z.number().int().refine((v) => (ALLOWED_DURATIONS as readonly number[]).includes(v), {
     message: "Invalid session duration",
   }),
+  companyName: z.string().trim().max(80).optional().nullable(),
 });
 
 export const createDashboard = createServerFn({ method: "POST" })
