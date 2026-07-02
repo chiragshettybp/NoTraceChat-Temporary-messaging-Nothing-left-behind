@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as UiRouteImport } from './routes/ui'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as ExpiredRouteImport } from './routes/expired'
@@ -36,6 +37,11 @@ const UiRoute = UiRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/expired': typeof ExpiredRoute
   '/join': typeof JoinRoute
   '/privacy': typeof PrivacyRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/expired'
     | '/join'
     | '/privacy'
+    | '/sitemap.xml'
     | '/terms'
     | '/ui'
     | '/unlock'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/expired'
     | '/join'
     | '/privacy'
+    | '/sitemap.xml'
     | '/terms'
     | '/ui'
     | '/unlock'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/expired'
     | '/join'
     | '/privacy'
+    | '/sitemap.xml'
     | '/terms'
     | '/ui'
     | '/unlock'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   ExpiredRoute: typeof ExpiredRoute
   JoinRoute: typeof JoinRoute
   PrivacyRoute: typeof PrivacyRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   UiRoute: typeof UiRoute
   UnlockRoute: typeof UnlockRoute
@@ -219,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -314,6 +334,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExpiredRoute: ExpiredRoute,
   JoinRoute: JoinRoute,
   PrivacyRoute: PrivacyRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   UiRoute: UiRoute,
   UnlockRoute: UnlockRoute,
