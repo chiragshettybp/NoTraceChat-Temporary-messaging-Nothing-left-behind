@@ -1,10 +1,12 @@
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Loader2, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { startVisitorChat } from "@/lib/dashboards.functions";
+import { getDashboardPublicMeta, startVisitorChat } from "@/lib/dashboards.functions";
+
 
 const VISITOR_CHATS_KEY = "ntc_visitor_chats";
 const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-zABCDEFGHJKLMNPQRSTUVWXYZ23456789]{1,64}$/;
