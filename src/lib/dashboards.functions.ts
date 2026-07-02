@@ -263,17 +263,23 @@ export const joinChat = createServerFn({ method: "POST" })
 // Visitor: start a new anonymous conversation
 // ============================================================================
 
+const startVisitorSchema = z.object({
+  // Accepts either the internal dashboard_id (base58) or a 6-char public chat code.
+  codeOrId: z.string().trim().min(1).max(64).regex(/^[1-9A-HJ-NP-Za-km-zABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$/),
+});
+
 export const startVisitorChat = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .inputValidator((input: unknown) => startVisitorSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { useSession } = await import("@tanstack/react-start/server");
     const { getVisitorSessionConfig } = await import("./session.server");
 
+    const codeUpper = data.codeOrId.toUpperCase();
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
       .select("dashboard_id, expires_at, status, chat_count")
-      .eq("dashboard_id", data.dashboardId)
+      .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
       .maybeSingle();
 
     if (!dashboard) throw new Error("EXPIRED");
