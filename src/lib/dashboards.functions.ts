@@ -689,3 +689,13 @@ export const verifyExpiredDashboard = createServerFn({ method: "POST" })
     return { status };
   });
 
+
+// Returns the dashboardId held in the host's httpOnly session cookie.
+// Keeps the capability off the URL — the browser only knows /dashboard.
+export const getMyDashboardId = createServerFn({ method: "POST" }).handler(async () => {
+  const { useSession } = await import("@tanstack/react-start/server");
+  const { getSessionConfig } = await import("./session.server");
+  const session = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+  if (!session.data?.dashboardId) throw new Error("UNAUTHORIZED");
+  return { dashboardId: session.data.dashboardId, expiresAt: session.data.expiresAt };
+});
