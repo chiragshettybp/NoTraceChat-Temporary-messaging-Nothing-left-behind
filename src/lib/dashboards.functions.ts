@@ -378,18 +378,23 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("Failed to send message");
     const now = new Date().toISOString();
+    // Fetch current unread and increment
+    const { data: current } = await supabaseAdmin
+      .from("conversations")
+      .select("unread_host")
+      .eq("id", conversation.id)
+      .maybeSingle();
     await supabaseAdmin
       .from("conversations")
-      .update({ last_activity: now, unread_host: (conversation as { unread_host?: number }).unread_host ?? 0 })
+      .update({ last_activity: now, unread_host: (current?.unread_host ?? 0) + 1 })
       .eq("id", conversation.id);
-    // Increment unread_host atomically-ish
-    await supabaseAdmin.rpc("noop").catch(() => {});
     await supabaseAdmin
       .from("dashboards")
       .update({ last_activity: now })
       .eq("dashboard_id", data.dashboardId);
     return { ok: true };
   });
+
 
 
 
