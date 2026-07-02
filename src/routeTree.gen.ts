@@ -21,6 +21,7 @@ import { Route as CreateRouteImport } from './routes/create'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
@@ -86,6 +87,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OnlyadminIndexRoute = OnlyadminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -122,12 +128,12 @@ export interface FileRoutesByFullPath {
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/onlyadmin': typeof OnlyadminRouteRouteWithChildren
   '/about': typeof AboutRoute
   '/create': typeof CreateRoute
   '/dashboard': typeof DashboardRoute
@@ -140,6 +146,7 @@ export interface FileRoutesByTo {
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
@@ -159,6 +166,7 @@ export interface FileRoutesById {
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
@@ -179,12 +187,12 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/onlyadmin/login'
+    | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/onlyadmin'
     | '/about'
     | '/create'
     | '/dashboard'
@@ -197,6 +205,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/onlyadmin/login'
+    | '/onlyadmin'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   id:
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/onlyadmin/login'
+    | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
   fileRoutesById: FileRoutesById
@@ -322,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/onlyadmin/': {
+      id: '/onlyadmin/'
+      path: '/'
+      fullPath: '/onlyadmin/'
+      preLoaderRoute: typeof OnlyadminIndexRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/login': {
       id: '/onlyadmin/login'
       path: '/login'
@@ -355,10 +372,12 @@ declare module '@tanstack/react-router' {
 
 interface OnlyadminRouteRouteChildren {
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
+  OnlyadminIndexRoute: typeof OnlyadminIndexRoute
 }
 
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminLoginRoute: OnlyadminLoginRoute,
+  OnlyadminIndexRoute: OnlyadminIndexRoute,
 }
 
 const OnlyadminRouteRouteWithChildren = OnlyadminRouteRoute._addFileChildren(
