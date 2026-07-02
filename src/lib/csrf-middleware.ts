@@ -1,5 +1,4 @@
 import { createMiddleware } from "@tanstack/react-start";
-import { getRequest, getRequestHost } from "@tanstack/react-start/server";
 
 function csrfRejected(reason: string): never {
   const error = new Error(`CSRF_REJECTED: ${reason}`);
@@ -42,6 +41,7 @@ function forwardedHost(forwarded: string | null): string | null {
  */
 export const csrfGuard = createMiddleware({ type: "function" }).server(
   async ({ next }) => {
+    const { getRequest, getRequestHost } = await import("@tanstack/react-start/server");
     const request = getRequest();
     const method = request.method.toUpperCase();
 
