@@ -24,6 +24,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
 import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
+import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
 import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
 import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
@@ -105,6 +106,11 @@ const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminFilesRoute = OnlyadminFilesRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
   id: '/dashboards',
   path: '/dashboards',
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
+  '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -168,6 +175,7 @@ export interface FileRoutesByTo {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
+  '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
@@ -191,6 +199,7 @@ export interface FileRoutesById {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
+  '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
+    | '/onlyadmin/files'
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin/'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
+    | '/onlyadmin/files'
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
+    | '/onlyadmin/files'
     | '/onlyadmin/login'
     | '/onlyadmin/messages'
     | '/onlyadmin/'
@@ -389,6 +401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminLoginRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/files': {
+      id: '/onlyadmin/files'
+      path: '/files'
+      fullPath: '/onlyadmin/files'
+      preLoaderRoute: typeof OnlyadminFilesRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/dashboards': {
       id: '/onlyadmin/dashboards'
       path: '/dashboards'
@@ -430,6 +449,7 @@ declare module '@tanstack/react-router' {
 interface OnlyadminRouteRouteChildren {
   OnlyadminConversationsRoute: typeof OnlyadminConversationsRoute
   OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
+  OnlyadminFilesRoute: typeof OnlyadminFilesRoute
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
   OnlyadminMessagesRoute: typeof OnlyadminMessagesRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
@@ -438,6 +458,7 @@ interface OnlyadminRouteRouteChildren {
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminConversationsRoute: OnlyadminConversationsRoute,
   OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
+  OnlyadminFilesRoute: OnlyadminFilesRoute,
   OnlyadminLoginRoute: OnlyadminLoginRoute,
   OnlyadminMessagesRoute: OnlyadminMessagesRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
