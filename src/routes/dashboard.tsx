@@ -131,7 +131,7 @@ function DashboardPage() {
       .channel(`dash:${dashboardId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setMessages((prev) => (m.conversation_id === undefined ? prev : upsertMsg(prev, m)));
       })
       .on("broadcast", { event: "convo-new" }, ({ payload }) => {
         const c = payload as Convo;
