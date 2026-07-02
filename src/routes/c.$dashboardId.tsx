@@ -101,7 +101,7 @@ function VisitorEntryPage() {
         const { data: last } = await supabase
           .from("conversations")
           .select("anon_number")
-          .eq("dashboard_id", dashboardId)
+          .eq("dashboard_id", realDashboardId)
           .order("anon_number", { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -109,7 +109,7 @@ function VisitorEntryPage() {
         const { data: created, error: iErr } = await supabase
           .from("conversations")
           .insert({
-            dashboard_id: dashboardId,
+            dashboard_id: realDashboardId,
             anon_number: anonNumber,
             status: "active",
             unread_host: 0,
@@ -120,7 +120,6 @@ function VisitorEntryPage() {
           chatId = created.id;
           break;
         }
-        // 23505 = unique_violation → try next number
         if (iErr && (iErr as { code?: string }).code !== "23505") throw iErr;
       }
       if (!chatId) throw new Error("Could not allocate conversation slot");
@@ -132,19 +131,19 @@ function VisitorEntryPage() {
           chat_count: (dashboard.chat_count ?? 0) + 1,
           last_activity: new Date().toISOString(),
         })
-        .eq("dashboard_id", dashboardId);
+        .eq("dashboard_id", realDashboardId);
 
       // 4. Remember ownership locally so the chat page can render immediately.
       try {
         const raw = localStorage.getItem(VISITOR_CHATS_KEY);
         const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-        map[dashboardId] = chatId;
+        map[realDashboardId] = chatId;
         localStorage.setItem(VISITOR_CHATS_KEY, JSON.stringify(map));
       } catch {
         /* localStorage unavailable — chat page still works via URL */
       }
 
-      navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId, chatId } });
+      navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId: realDashboardId, chatId } });
     } catch (e) {
       console.error("startVisitorChat failed", e);
       setError("We couldn't start your chat. Please check your connection and try again.");
