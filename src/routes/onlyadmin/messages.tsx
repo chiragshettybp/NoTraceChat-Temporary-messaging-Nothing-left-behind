@@ -5,6 +5,7 @@ import {
   adminListMessages,
   adminDeleteMessage,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +93,7 @@ function MessagesPage() {
       if (res.ok) {
         toast.success("Message deleted");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setConfirmDelete(null);
     },
   });

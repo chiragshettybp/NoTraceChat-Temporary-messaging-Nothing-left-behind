@@ -8,6 +8,7 @@ import {
   adminDeleteConversation,
   adminExportConversation,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -87,7 +88,7 @@ function ConversationsPage() {
       if (res.ok) {
         toast.success("Conversation closed");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setConfirmClose(null);
     },
   });
@@ -98,7 +99,7 @@ function ConversationsPage() {
       if (res.ok) {
         toast.success("Conversation deleted");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setConfirmDelete(null);
     },
   });
@@ -107,7 +108,7 @@ function ConversationsPage() {
     mutationFn: (id: string) => adminExportConversation({ data: { id } }),
     onSuccess: (res, id) => {
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
         return;
       }
       const blob = new Blob([JSON.stringify(res.export, null, 2)], {

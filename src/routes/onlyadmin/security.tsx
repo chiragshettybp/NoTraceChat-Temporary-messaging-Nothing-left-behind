@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminListSecurityEvents, adminReviewSecurityEvent } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,7 @@ function SecurityPage() {
       adminReviewSecurityEvent({ data: payload }),
     onSuccess: (res) => {
       if (res.ok) toast.success("Security event updated");
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       qc.invalidateQueries({ queryKey: ["admin", "security-events"] });
       qc.invalidateQueries({ queryKey: ["admin", "system"] });
     },

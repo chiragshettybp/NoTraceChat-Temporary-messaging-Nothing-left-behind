@@ -6,6 +6,7 @@ import {
   adminSystemHealth,
   adminUpdateSystemSettings,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -118,7 +119,7 @@ function SystemPage() {
         toast.success("System settings updated");
         qc.invalidateQueries({ queryKey: ["admin", "system"] });
         qc.invalidateQueries({ queryKey: ["admin", "storage"] });
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
     },
   });
 

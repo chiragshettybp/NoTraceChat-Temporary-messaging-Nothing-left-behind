@@ -1,10 +1,38 @@
 // Public server functions for the /onlyadmin module.
 // All admin logic lives here; supabaseAdmin is loaded inside handlers only.
 import { createServerFn } from "@tanstack/react-start";
+import { csrfGuard } from "./csrf-middleware";
 import { z } from "zod";
 
 const PIN_RE = /^\d{6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type AdminRole = "super_admin" | "moderator" | "support" | "readonly";
+
+type AdminContext = {
+  adminId: string;
+  email: string;
+  role: AdminRole;
+};
+
+const ROLE_RANK: Record<AdminRole, number> = {
+  readonly: 0,
+  support: 1,
+  moderator: 2,
+  super_admin: 3,
+};
+
+function isAdminRole(value: unknown): value is AdminRole {
+  return value === "super_admin" || value === "moderator" || value === "support" || value === "readonly";
+}
+
+function hasAdminRole(admin: AdminContext, required: AdminRole) {
+  return ROLE_RANK[admin.role] >= ROLE_RANK[required];
+}
+
+function roleDenied(required: AdminRole) {
+  return { ok: false as const, error: "FORBIDDEN", requiredRole: required };
+}
 
 async function getIp(): Promise<string> {
   const { getRequestIP } = await import("@tanstack/react-start/server");
@@ -75,7 +103,7 @@ async function seedIfNeeded() {
 }
 
 // ---------------- adminLogin ----------------
-export const adminLogin = createServerFn({ method: "POST" })
+export const adminLogin = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -153,7 +181,7 @@ export const adminLogin = createServerFn({ method: "POST" })
   });
 
 // ---------------- adminLogout ----------------
-export const adminLogout = createServerFn({ method: "POST" }).handler(async () => {
+export const adminLogout = createServerFn({ method: "POST" }).middleware([csrfGuard]).handler(async () => {
   const { getAdminSession } = await import("./admin.server");
   const session = await getAdminSession();
   const email = session.data?.email;
@@ -165,24 +193,19 @@ export const adminLogout = createServerFn({ method: "POST" }).handler(async () =
 
 // ---------------- adminMe (session probe) ----------------
 export const adminMe = createServerFn({ method: "GET" }).handler(async () => {
-  const { getAdminSession } = await import("./admin.server");
-  const session = await getAdminSession();
-  const d = session.data;
-  if (!d?.adminId) return { authenticated: false as const };
+  const admin = await requireAdminSession();
+  if (!admin) return { authenticated: false as const };
   return {
     authenticated: true as const,
-    email: d.email ?? "",
-    role: d.role ?? "super_admin",
+    email: admin.email,
+    role: admin.role,
   };
 });
 
 // ---------------- adminOverview (Phase B stub with live counts) ----------------
 export const adminOverview = createServerFn({ method: "GET" }).handler(async () => {
-  const { getAdminSession } = await import("./admin.server");
-  const session = await getAdminSession();
-  if (!session.data?.adminId) {
-    return { ok: false as const, error: "UNAUTHORIZED" };
-  }
+  const admin = await requireAdminSession();
+  if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
@@ -234,11 +257,40 @@ export const adminOverview = createServerFn({ method: "GET" }).handler(async () 
 // Phase B — Dashboards Management
 // ============================================================================
 
-async function requireAdminSession() {
+async function requireAdminSession(): Promise<AdminContext | null> {
   const { getAdminSession } = await import("./admin.server");
   const session = await getAdminSession();
   if (!session.data?.adminId) return null;
-  return { adminId: session.data.adminId, email: session.data.email ?? "" };
+
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("admin_users")
+      .select("email, role, locked_until")
+      .eq("id", session.data.adminId)
+      .maybeSingle();
+    if (error || !data || !isAdminRole(data.role)) return null;
+    if (data.locked_until && new Date(data.locked_until).getTime() > Date.now()) return null;
+    if (data.email && data.email !== session.data.email) {
+      await session.update({ ...session.data, email: data.email, role: data.role });
+    } else if (data.role !== session.data.role) {
+      await session.update({ ...session.data, role: data.role });
+    }
+    return { adminId: session.data.adminId, email: data.email ?? session.data.email ?? "", role: data.role };
+  } catch {
+    return null;
+  }
+}
+
+async function requireAdminRole(requiredRole: AdminRole): Promise<AdminContext | null | { forbidden: true; requiredRole: AdminRole }> {
+  const admin = await requireAdminSession();
+  if (!admin) return null;
+  if (!hasAdminRole(admin, requiredRole)) return { forbidden: true, requiredRole };
+  return admin;
+}
+
+function isForbiddenAdmin(admin: Awaited<ReturnType<typeof requireAdminRole>>): admin is { forbidden: true; requiredRole: AdminRole } {
+  return Boolean(admin && "forbidden" in admin);
 }
 
 const CLEANUP_JOB_KINDS = [
@@ -479,7 +531,7 @@ export const adminGetDashboard = createServerFn({ method: "GET" })
     };
   });
 
-export const adminExtendDashboard = createServerFn({ method: "POST" })
+export const adminExtendDashboard = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -489,8 +541,9 @@ export const adminExtendDashboard = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -521,11 +574,12 @@ export const adminExtendDashboard = createServerFn({ method: "POST" })
     return { ok: true as const, expiresAt: nextExpires };
   });
 
-export const adminForceExpireDashboard = createServerFn({ method: "POST" })
+export const adminForceExpireDashboard = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -560,13 +614,14 @@ export const adminForceExpireDashboard = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const adminDeleteDashboard = createServerFn({ method: "POST" })
+export const adminDeleteDashboard = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ id: z.string().min(1).max(64), confirm: z.literal(true) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("super_admin");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Snapshot for audit
@@ -608,11 +663,12 @@ export const adminDeleteDashboard = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const adminResetDashboardPin = createServerFn({ method: "POST" })
+export const adminResetDashboardPin = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("super_admin");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { hashAdminPin } = await import("./admin.server");
 
@@ -657,7 +713,7 @@ export const adminResetDashboardPin = createServerFn({ method: "POST" })
 // Phase C — Conversations Management
 // ============================================================
 
-export const adminListConversations = createServerFn({ method: "POST" })
+export const adminListConversations = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -694,7 +750,7 @@ export const adminListConversations = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], total: count ?? 0 };
   });
 
-export const adminGetConversation = createServerFn({ method: "POST" })
+export const adminGetConversation = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
     const admin = await requireAdminSession();
@@ -726,11 +782,12 @@ export const adminGetConversation = createServerFn({ method: "POST" })
     };
   });
 
-export const adminCloseConversation = createServerFn({ method: "POST" })
+export const adminCloseConversation = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -756,11 +813,12 @@ export const adminCloseConversation = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const adminDeleteConversation = createServerFn({ method: "POST" })
+export const adminDeleteConversation = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("super_admin");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -798,11 +856,12 @@ export const adminDeleteConversation = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const adminExportConversation = createServerFn({ method: "POST" })
+export const adminExportConversation = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: convo } = await supabaseAdmin
@@ -839,7 +898,7 @@ export const adminExportConversation = createServerFn({ method: "POST" })
 // Phase D — Messages & Files Management
 // ============================================================
 
-export const adminListMessages = createServerFn({ method: "POST" })
+export const adminListMessages = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -882,11 +941,12 @@ export const adminListMessages = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], total: count ?? 0 };
   });
 
-export const adminDeleteMessage = createServerFn({ method: "POST" })
+export const adminDeleteMessage = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -912,7 +972,7 @@ export const adminDeleteMessage = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const adminListFiles = createServerFn({ method: "POST" })
+export const adminListFiles = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -964,11 +1024,12 @@ export const adminListFiles = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], total: count ?? 0, totalBytes };
   });
 
-export const adminSignFileDownload = createServerFn({ method: "POST" })
+export const adminSignFileDownload = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("support");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: msg } = await supabaseAdmin
@@ -994,11 +1055,12 @@ export const adminSignFileDownload = createServerFn({ method: "POST" })
     return { ok: true as const, url: signed.signedUrl };
   });
 
-export const adminDeleteFile = createServerFn({ method: "POST" })
+export const adminDeleteFile = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: msg } = await supabaseAdmin
@@ -1035,7 +1097,7 @@ export const adminDeleteFile = createServerFn({ method: "POST" })
 
 const IP_RE = /^[0-9a-fA-F:.]{2,45}$/;
 
-export const adminListIpRecords = createServerFn({ method: "POST" })
+export const adminListIpRecords = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1074,7 +1136,7 @@ export const adminListIpRecords = createServerFn({ method: "POST" })
     };
   });
 
-export const adminListIpBlocks = createServerFn({ method: "POST" })
+export const adminListIpBlocks = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1099,7 +1161,7 @@ export const adminListIpBlocks = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
   });
 
-export const adminBlockIp = createServerFn({ method: "POST" })
+export const adminBlockIp = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1112,8 +1174,9 @@ export const adminBlockIp = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const expires_at =
       data.expiresInHours && data.expiresInHours > 0
@@ -1145,13 +1208,14 @@ export const adminBlockIp = createServerFn({ method: "POST" })
     return { ok: true as const, row };
   });
 
-export const adminUnblockIp = createServerFn({ method: "POST" })
+export const adminUnblockIp = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ ip: z.string().trim().regex(IP_RE, "Invalid IP") }).parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: before } = await supabaseAdmin
       .from("ip_blocks")
@@ -1185,7 +1249,7 @@ export const adminGetRateLimits = createServerFn({ method: "GET" }).handler(asyn
   return { ok: true as const, row: data };
 });
 
-export const adminUpdateRateLimits = createServerFn({ method: "POST" })
+export const adminUpdateRateLimits = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1204,8 +1268,9 @@ export const adminUpdateRateLimits = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("super_admin");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { id, ...rest } = data;
     const { data: before } = await supabaseAdmin
@@ -1233,7 +1298,7 @@ export const adminUpdateRateLimits = createServerFn({ method: "POST" })
 
 // ============ Phase F: Analytics & Activity ============
 
-export const adminAnalytics = createServerFn({ method: "POST" })
+export const adminAnalytics = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({ days: z.number().int().min(1).max(90).optional().default(14) })
@@ -1293,7 +1358,7 @@ export const adminAnalytics = createServerFn({ method: "POST" })
     return { ok: true as const, series: rows, totals, days: data.days };
   });
 
-export const adminListAuditLog = createServerFn({ method: "POST" })
+export const adminListAuditLog = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1401,7 +1466,7 @@ export const adminCleanupSummary = createServerFn({ method: "GET" }).handler(asy
   };
 });
 
-export const adminListCleanupJobs = createServerFn({ method: "POST" })
+export const adminListCleanupJobs = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1428,7 +1493,7 @@ export const adminListCleanupJobs = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
   });
 
-export const adminEnqueueCleanup = createServerFn({ method: "POST" })
+export const adminEnqueueCleanup = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1440,8 +1505,9 @@ export const adminEnqueueCleanup = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const now = new Date().toISOString();
     const closedCutoff = new Date(Date.now() - data.closedConversationDays * 86_400_000).toISOString();
@@ -1524,7 +1590,7 @@ export const adminEnqueueCleanup = createServerFn({ method: "POST" })
     return { ok: true as const, inserted: deduped.length };
   });
 
-export const adminRunCleanupJobs = createServerFn({ method: "POST" })
+export const adminRunCleanupJobs = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1534,8 +1600,9 @@ export const adminRunCleanupJobs = createServerFn({ method: "POST" })
       .parse(input ?? {}),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const now = new Date().toISOString();
     const statuses = data.includeFailed ? ["queued", "failed"] : ["queued"];
@@ -1631,13 +1698,14 @@ export const adminRunCleanupJobs = createServerFn({ method: "POST" })
     };
   });
 
-export const adminVacuumCleanupJobs = createServerFn({ method: "POST" })
+export const adminVacuumCleanupJobs = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ olderThanDays: z.number().int().min(1).max(365).optional().default(30) }).parse(input ?? {}),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const cutoff = new Date(Date.now() - data.olderThanDays * 86_400_000).toISOString();
     const { count } = await supabaseAdmin
@@ -1744,7 +1812,7 @@ export const adminStorageOverview = createServerFn({ method: "GET" }).handler(as
   };
 });
 
-export const adminListStorageObjects = createServerFn({ method: "POST" })
+export const adminListStorageObjects = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -1796,13 +1864,14 @@ export const adminListStorageObjects = createServerFn({ method: "POST" })
     };
   });
 
-export const adminDeleteStorageObject = createServerFn({ method: "POST" })
+export const adminDeleteStorageObject = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ path: z.string().min(1).max(1024), removeMessageAttachment: z.boolean().optional().default(true) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("moderator");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: before } = await supabaseAdmin
@@ -2043,7 +2112,7 @@ export const adminGetSystemSettings = createServerFn({ method: "GET" }).handler(
   return { ok: true as const, row: data };
 });
 
-export const adminUpdateSystemSettings = createServerFn({ method: "POST" })
+export const adminUpdateSystemSettings = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -2058,8 +2127,9 @@ export const adminUpdateSystemSettings = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("super_admin");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     if (data.default_dashboard_duration_seconds > data.max_dashboard_duration_seconds) {
       return { ok: false as const, error: "DEFAULT_DURATION_EXCEEDS_MAX" };
     }
@@ -2085,7 +2155,7 @@ export const adminUpdateSystemSettings = createServerFn({ method: "POST" })
 
 // ============ Phase J: Security, Realtime, Logs & Profile ==========
 
-export const adminListSecurityEvents = createServerFn({ method: "POST" })
+export const adminListSecurityEvents = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z
       .object({
@@ -2112,13 +2182,14 @@ export const adminListSecurityEvents = createServerFn({ method: "POST" })
     return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
   });
 
-export const adminReviewSecurityEvent = createServerFn({ method: "POST" })
+export const adminReviewSecurityEvent = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ id: z.string().uuid(), status: z.enum(["reviewed", "dismissed", "open"]) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const admin = await requireAdminSession();
+    const admin = await requireAdminRole("support");
     if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    if (isForbiddenAdmin(admin)) return roleDenied(admin.requiredRole);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: before } = await supabaseAdmin.from("security_events").select("*").eq("id", data.id).maybeSingle();
     if (!before) return { ok: false as const, error: "NOT_FOUND" };
@@ -2193,7 +2264,7 @@ export const adminProfile = createServerFn({ method: "GET" }).handler(async () =
   return { ok: true as const, profile: data };
 });
 
-export const adminChangePin = createServerFn({ method: "POST" })
+export const adminChangePin = createServerFn({ method: "POST" }).middleware([csrfGuard])
   .inputValidator((input: unknown) =>
     z.object({ currentPin: z.string().regex(PIN_RE), newPin: z.string().regex(PIN_RE) }).parse(input),
   )

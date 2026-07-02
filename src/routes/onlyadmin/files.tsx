@@ -6,6 +6,7 @@ import {
   adminSignFileDownload,
   adminDeleteFile,
 } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +80,7 @@ function FilesPage() {
     mutationFn: (id: string) => adminSignFileDownload({ data: { id } }),
     onSuccess: (res) => {
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
         return;
       }
       window.open(res.url, "_blank", "noopener,noreferrer");
@@ -92,7 +93,7 @@ function FilesPage() {
       if (res.ok) {
         toast.success("File removed");
         invalidate();
-      } else toast.error(res.error);
+      } else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
       setConfirmDelete(null);
     },
   });

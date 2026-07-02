@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { adminChangePin, adminProfile } from "@/lib/admin.functions";
+import { adminErrorMessage, adminRequiredRole } from "@/lib/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,7 @@ function ProfilePage() {
     mutationFn: () => adminChangePin({ data: { currentPin, newPin } }),
     onSuccess: (res) => {
       if (res.ok) { toast.success("Admin PIN changed"); setCurrentPin(""); setNewPin(""); setConfirmPin(""); }
-      else toast.error(res.error);
+      else toast.error(adminErrorMessage(res.error, adminRequiredRole(res)));
     },
   });
   const submit = () => {
