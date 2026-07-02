@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
+import { broadcastOnce } from "@/lib/realtime-broadcast";
 
 const VISITOR_CHATS_KEY = "ntc_visitor_chats";
 const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-z]{1,64}$/;
@@ -154,13 +155,23 @@ function VisitorEntryPage() {
       if (!chatId) throw new Error("Could not create conversation");
 
       // 3. Bump dashboard activity (best effort)
+      const now = new Date().toISOString();
       await supabase
         .from("dashboards")
         .update({
           chat_count: (dashboard.chat_count ?? 0) + 1,
-          last_activity: new Date().toISOString(),
+          last_activity: now,
         })
         .eq("dashboard_id", realDashboardId);
+
+      await broadcastOnce(supabase, `dash:${realDashboardId}`, "convo-new", {
+        id: chatId,
+        anon_number: anonNumber,
+        status: "active",
+        unread_host: 0,
+        last_activity: now,
+        created_at: now,
+      });
 
       saveVisitorChat(realDashboardId, chatId);
 

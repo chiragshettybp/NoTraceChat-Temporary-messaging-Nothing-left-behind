@@ -746,6 +746,31 @@ export const listHostMessages = createServerFn({ method: "POST" })
     return { messages: rows ?? [] };
   });
 
+export const ensureChatFilesBucket = createServerFn({ method: "POST" })
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const bucketId = "chat-files";
+    const maxBytes = 10 * 1024 * 1024;
+
+    const { data: existing } = await supabaseAdmin.storage.getBucket(bucketId);
+    if (!existing) {
+      const { error } = await supabaseAdmin.storage.createBucket(bucketId, {
+        public: false,
+        fileSizeLimit: maxBytes,
+      });
+      if (error && !/already exists/i.test(error.message)) {
+        throw new Error("Failed to prepare file uploads");
+      }
+      return { ok: true };
+    }
+
+    await supabaseAdmin.storage.updateBucket(bucketId, {
+      public: false,
+      fileSizeLimit: maxBytes,
+    });
+    return { ok: true };
+  });
+
 const verifySchema = z.object({
   dashboardId: z.string().min(1).max(64).optional(),
 });

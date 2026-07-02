@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { AlertTriangle, Loader2, Lock, RefreshCw, Send, ShieldCheck, WifiOff } from "lucide-react";
+import { AlertTriangle, Loader2, Lock, Paperclip, RefreshCw, Send, ShieldCheck, WifiOff, X } from "lucide-react";
 
 import { PageShell } from "@/components/landing/PageShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,11 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
+import { ensureChatFilesBucket } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
   isTerminalSendError,
   type ConnState,
 } from "@/lib/chat-transport";
+import { broadcastOnce } from "@/lib/realtime-broadcast";
 
 export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   head: () => ({
@@ -26,7 +31,17 @@ export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   component: VisitorChatPage,
 });
 
-type Msg = { id: string; sender: string; body: string; created_at: string };
+type Msg = {
+  id: string;
+  conversation_id?: string;
+  sender: string;
+  body: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
+  created_at: string;
+};
 
 // Realtime inserts can arrive out of order; sort by (created_at, id) so
 // millisecond collisions resolve deterministically across host + visitor.
@@ -42,6 +57,16 @@ function upsertMsg(prev: Msg[], m: Msg): Msg[] {
     return sortMsgs(prev.map((x) => (x.id === m.id ? m : x)));
   }
   return sortMsgs([...prev, m]);
+}
+
+function attachmentFromMsg(m: Msg): AttachmentDraft | null {
+  if (!m.attachment_path || !m.attachment_name) return null;
+  return {
+    attachment_path: m.attachment_path,
+    attachment_name: m.attachment_name,
+    attachment_type: m.attachment_type,
+    attachment_size: m.attachment_size,
+  };
 }
 type Phase =
   | "connecting"
@@ -61,6 +86,7 @@ function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
   const _navigate = useNavigate();
   void _navigate;
+  const ensureFiles = useServerFn(ensureChatFilesBucket);
 
   const [phase, setPhase] = useState<Phase>("connecting");
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -75,8 +101,11 @@ function VisitorChatPage() {
   const [hostOnline, setHostOnline] = useState(false);
   const [hostTyping, setHostTyping] = useState(false);
   const [readAt, setReadAt] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const hostTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseRef = useRef<Phase>("connecting");
@@ -122,14 +151,19 @@ function VisitorChatPage() {
       }
       const { data: rows } = await supabase
         .from("messages")
-        .select("id, sender, body, created_at")
+        .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
         .eq("conversation_id", chatId)
         .order("created_at", { ascending: true })
         .limit(500);
       const serverMsgs: Msg[] = (rows ?? []).map((r) => ({
         id: r.id,
+        conversation_id: r.conversation_id,
         sender: r.sender,
         body: r.body,
+        attachment_path: r.attachment_path,
+        attachment_name: r.attachment_name,
+        attachment_type: r.attachment_type,
+        attachment_size: r.attachment_size,
         created_at: r.created_at,
       }));
       setMessages((prev) => {
@@ -264,9 +298,9 @@ function VisitorChatPage() {
   }, [messages.length, hostTyping]);
 
   const attemptSend = useCallback(
-    async (clientId: string, text: string) => {
+    async (clientId: string, text: string, attachment?: AttachmentDraft | null) => {
       try {
-        const { error } = await supabase
+        const { data: inserted, error } = await supabase
           .from("messages")
           .upsert(
             {
@@ -275,25 +309,44 @@ function VisitorChatPage() {
               dashboard_id: dashboardId,
               sender: "visitor",
               body: text,
+              attachment_path: attachment?.attachment_path ?? null,
+              attachment_name: attachment?.attachment_name ?? null,
+              attachment_type: attachment?.attachment_type ?? null,
+              attachment_size: attachment?.attachment_size ?? null,
             },
             { onConflict: "id", ignoreDuplicates: true },
-          );
+          )
+          .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
+          .maybeSingle();
         if (error) throw error;
         // Bump conversation activity (best effort)
+        const now = new Date().toISOString();
         await supabase
           .from("conversations")
-          .update({ last_activity: new Date().toISOString() })
+          .update({ last_activity: now })
           .eq("id", chatId);
         // Broadcast to host channel so realtime UIs update immediately
+        const payload: Msg = inserted ?? {
+          id: clientId,
+          conversation_id: chatId,
+          sender: "visitor",
+          body: text,
+          attachment_path: attachment?.attachment_path ?? null,
+          attachment_name: attachment?.attachment_name ?? null,
+          attachment_type: attachment?.attachment_type ?? null,
+          attachment_size: attachment?.attachment_size ?? null,
+          created_at: now,
+        };
+        setMessages((prev) => upsertMsg(prev, payload));
         channelRef.current?.send({
           type: "broadcast",
           event: "msg",
-          payload: {
-            id: clientId,
-            sender: "visitor",
-            body: text,
-            created_at: new Date().toISOString(),
-          },
+          payload,
+        });
+        await broadcastOnce(supabase, `dash:${dashboardId}`, "msg", payload);
+        await broadcastOnce(supabase, `dash:${dashboardId}`, "convo-update", {
+          id: chatId,
+          last_activity: now,
         });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
@@ -315,21 +368,57 @@ function VisitorChatPage() {
     [chatId, dashboardId],
   );
 
+  function onFilePick(next: File | null) {
+    setFileError(null);
+    if (!next) {
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    if (next.size > MAX_CHAT_FILE_BYTES) {
+      setFile(null);
+      setFileError("File is too large. Maximum size is 10 MB.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    setFile(next);
+  }
+
   async function handleSend() {
     const text = body.trim();
-    if (!text || sending || phase === "closed" || phase === "expired") return;
+    if ((!text && !file) || sending || phase === "closed" || phase === "expired") return;
     setSending(true);
     typing.stop();
     const clientId = crypto.randomUUID();
+    let attachment: AttachmentDraft | null = null;
+    try {
+      if (file) {
+        await ensureFiles();
+        attachment = await uploadChatFile({ dashboardId, conversationId: chatId, sender: "visitor", file });
+      }
+    } catch (e) {
+      console.error("file upload failed", e);
+      setFileError("File upload failed. Please try again.");
+      setSending(false);
+      return;
+    }
     const optimistic: Msg = {
       id: clientId,
+      conversation_id: chatId,
       sender: "visitor",
       body: text,
+      attachment_path: attachment?.attachment_path ?? null,
+      attachment_name: attachment?.attachment_name ?? null,
+      attachment_type: attachment?.attachment_type ?? null,
+      attachment_size: attachment?.attachment_size ?? null,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => upsertMsg(prev, optimistic));
     setBody("");
-    await attemptSend(clientId, text);
+    setFile(null);
+    setFileError(null);
+    if (fileRef.current) fileRef.current.value = "";
+    await attemptSend(clientId, text, attachment);
     setSending(false);
   }
 
@@ -341,7 +430,7 @@ function VisitorChatPage() {
         n.delete(m.id);
         return n;
       });
-      void attemptSend(m.id, m.body);
+      void attemptSend(m.id, m.body, attachmentFromMsg(m));
     },
     [attemptSend],
   );
@@ -478,7 +567,26 @@ function VisitorChatPage() {
 
           {/* Composer */}
           <div className="border-t border-border/50 p-3 sm:p-4">
+            {file && (
+              <div className="mb-2 flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-3 py-2 text-xs">
+                <Paperclip className="h-3.5 w-3.5 text-primary" />
+                <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                <button type="button" onClick={() => onFilePick(null)} className="text-muted-foreground hover:text-foreground">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {fileError && <p className="mb-2 text-xs text-destructive">{fileError}</p>}
             <CardContent className="flex items-end gap-2 p-0">
+              <input
+                ref={fileRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => onFilePick(e.target.files?.[0] ?? null)}
+              />
+              <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => fileRef.current?.click()} disabled={sending}>
+                <Paperclip className="h-4 w-4" />
+              </Button>
               <Textarea
                 value={body}
                 onChange={(e) => {
@@ -496,7 +604,7 @@ function VisitorChatPage() {
               />
               <Button
                 onClick={handleSend}
-                disabled={!body.trim() || sending}
+                disabled={(!body.trim() && !file) || sending}
                 size="icon"
                 className="h-11 w-11 shrink-0"
                 aria-label="Send message"
@@ -546,7 +654,8 @@ function MessageRow({
               : "border border-border/50 bg-card/50 rounded-bl-sm"
           }`}
         >
-          <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>
+          {m.body && <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>}
+          <AttachmentPreview message={m} mine={mine} />
           <div
             className={`mt-1 text-[10px] ${
               mine ? "text-primary-foreground/70" : "text-muted-foreground"

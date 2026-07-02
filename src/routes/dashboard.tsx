@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
-  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip,
 } from "lucide-react";
 import QRCode from "qrcode";
 
@@ -23,10 +23,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings,
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
-  listHostConversations, listHostMessages,
+  listHostConversations, listHostMessages, ensureChatFilesBucket,
 } from "@/lib/dashboards.functions";
 import {
   createTypingSignal,
@@ -48,6 +50,10 @@ type Msg = {
   conversation_id: string;
   sender: "host" | "visitor";
   body: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
   created_at: string;
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
@@ -68,6 +74,16 @@ function upsertMsg(prev: Msg[], m: Msg): Msg[] {
   return sortMsgs([...prev, m]);
 }
 
+function attachmentFromMsg(m: Msg): AttachmentDraft | null {
+  if (!m.attachment_path || !m.attachment_name) return null;
+  return {
+    attachment_path: m.attachment_path,
+    attachment_name: m.attachment_name,
+    attachment_type: m.attachment_type,
+    attachment_size: m.attachment_size,
+  };
+}
+
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
@@ -85,6 +101,7 @@ function DashboardPage() {
   const getMeta = useServerFn(getHostDashboard);
   const listConvos = useServerFn(listHostConversations);
   const listMsgs = useServerFn(listHostMessages);
+  const ensureFiles = useServerFn(ensureChatFilesBucket);
 
   const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -99,6 +116,7 @@ function DashboardPage() {
   const [visitorTyping, setVisitorTyping] = useState(false);
   const chatChannelRef = useRef<RealtimeChannel | null>(null);
   const visitorTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
 
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
@@ -149,7 +167,22 @@ function DashboardPage() {
       .channel(`dash:${dashboardId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (m.conversation_id === undefined ? prev : upsertMsg(prev, m)));
+        if (m.conversation_id === undefined) return;
+        const isNewMessage = !seenMessageIdsRef.current.has(m.id);
+        seenMessageIdsRef.current.add(m.id);
+        setMessages((prev) => upsertMsg(prev, m));
+        setConversations((prev) =>
+          prev
+            .map((c) => {
+              if (c.id !== m.conversation_id) return c;
+              return {
+                ...c,
+                last_activity: m.created_at,
+                unread_host: m.sender === "visitor" && isNewMessage ? c.unread_host + 1 : c.unread_host,
+              };
+            })
+            .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1)),
+        );
       })
       .on("broadcast", { event: "convo-new" }, ({ payload }) => {
         const c = payload as Convo;
@@ -259,7 +292,12 @@ function DashboardPage() {
     }
     let alive = true;
     listMsgs({ data: { dashboardId, conversationId: selectedId } })
-      .then((r) => { if (alive) setMessages(sortMsgs((r.messages as Msg[]) ?? [])); })
+      .then((r) => {
+        if (!alive) return;
+        const next = sortMsgs((r.messages as Msg[]) ?? []);
+        next.forEach((m) => seenMessageIdsRef.current.add(m.id));
+        setMessages(next);
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [selectedId, dashboardId, listMsgs]);
@@ -267,10 +305,10 @@ function DashboardPage() {
   // Optimistic send + retry (host side)
   const sendMsgFn = useServerFn(sendHostMessage);
   const attemptHostSend = useCallback(
-    async (conversationId: string, clientId: string, text: string) => {
+    async (conversationId: string, clientId: string, text: string, attachment?: AttachmentDraft | null) => {
       try {
         await sendWithRetry(sendMsgFn, {
-          data: { dashboardId: dashboardId!, conversationId, body: text, clientId },
+          data: { dashboardId: dashboardId!, conversationId, body: text, clientId, attachment },
         });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
@@ -289,20 +327,29 @@ function DashboardPage() {
   );
 
   const doHostSend = useCallback(
-    async (conversationId: string, text: string) => {
+    async (conversationId: string, text: string, file?: File | null) => {
       if (!dashboardId) return;
       const clientId = crypto.randomUUID();
+      let attachment: AttachmentDraft | null = null;
+      if (file) {
+        await ensureFiles();
+        attachment = await uploadChatFile({ dashboardId, conversationId, sender: "host", file });
+      }
       const optimistic: Msg = {
         id: clientId,
         conversation_id: conversationId,
         sender: "host",
         body: text,
+        attachment_path: attachment?.attachment_path ?? null,
+        attachment_name: attachment?.attachment_name ?? null,
+        attachment_type: attachment?.attachment_type ?? null,
+        attachment_size: attachment?.attachment_size ?? null,
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => upsertMsg(prev, optimistic));
-      await attemptHostSend(conversationId, clientId, text);
+      await attemptHostSend(conversationId, clientId, text, attachment);
     },
-    [attemptHostSend, dashboardId],
+    [attemptHostSend, dashboardId, ensureFiles],
   );
 
   const retryHostMessage = useCallback(
@@ -313,7 +360,7 @@ function DashboardPage() {
         n.delete(m.id);
         return n;
       });
-      void attemptHostSend(m.conversation_id, m.id, m.body);
+      void attemptHostSend(m.conversation_id, m.id, m.body, attachmentFromMsg(m));
     },
     [attemptHostSend],
   );
@@ -405,7 +452,7 @@ function DashboardPage() {
                 failedIds={failedIds}
                 visitorOnline={visitorOnline}
                 visitorTyping={visitorTyping}
-                onSend={(text) => void doHostSend(selected.id, text)}
+                onSend={(text, file) => doHostSend(selected.id, text, file)}
                 onRetry={retryHostMessage}
                 onTyping={sendHostTyping}
                 onClosed={() => setSelectedId(null)}
@@ -699,7 +746,7 @@ function ConversationPanel({
   failedIds: Set<string>;
   visitorOnline: boolean;
   visitorTyping: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string, file?: File | null) => Promise<void>;
   onRetry: (m: Msg) => void;
   onTyping: (state: "start" | "stop") => void;
   onClosed: () => void;
@@ -707,7 +754,11 @@ function ConversationPanel({
   const markRead = useServerFn(markConversationRead);
   const close = useServerFn(closeConversation);
   const [body, setBody] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const typing = useMemo(() => createTypingSignal(onTyping), [onTyping]);
@@ -720,12 +771,40 @@ function ConversationPanel({
     if (convo.unread_host > 0) markRead({ data: { dashboardId, conversationId: convo.id } }).catch(() => {});
   }, [convo.id, convo.unread_host, dashboardId, markRead]);
 
-  function doSend() {
+  async function doSend() {
     const trimmed = body.trim();
-    if (!trimmed) return;
+    if ((!trimmed && !file) || sending) return;
     typing.stop();
-    setBody("");
-    onSend(trimmed);
+    setSending(true);
+    const pendingFile = file;
+    try {
+      await onSend(trimmed, pendingFile);
+      setBody("");
+      setFile(null);
+      setFileError(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      console.error("host send failed", e);
+      setFileError("File upload failed. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function onFilePick(next: File | null) {
+    setFileError(null);
+    if (!next) {
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    if (next.size > MAX_CHAT_FILE_BYTES) {
+      setFile(null);
+      setFileError("File is too large. Maximum size is 10 MB.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    setFile(next);
   }
 
   async function doClose() {
@@ -784,7 +863,8 @@ function ConversationPanel({
                       "rounded-2xl px-3.5 py-2 text-sm",
                       mine ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
                     )}>
-                      <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                      {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                      <AttachmentPreview message={m} mine={mine} />
                       <div className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
                         {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </div>
@@ -817,7 +897,26 @@ function ConversationPanel({
       </div>
 
       <div className="border-t border-border/60 p-3">
+        {file && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-3 py-2 text-xs">
+            <Paperclip className="h-3.5 w-3.5 text-primary" />
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            <button type="button" onClick={() => onFilePick(null)} className="text-muted-foreground hover:text-foreground">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+        {fileError && <p className="mb-2 text-xs text-destructive">{fileError}</p>}
         <div className="flex items-end gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            onChange={(e) => onFilePick(e.target.files?.[0] ?? null)}
+          />
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => fileRef.current?.click()}>
+            <Paperclip className="h-4 w-4" />
+          </Button>
           <Textarea
             value={body}
             onChange={(e) => {
@@ -829,15 +928,16 @@ function ConversationPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                doSend();
+                void doSend();
               }
             }}
             placeholder="Reply to Anonymous…"
             rows={1}
             className="max-h-40 min-h-[44px] resize-none"
+            disabled={sending}
           />
-          <Button onClick={doSend} disabled={!body.trim()} size="icon" className="h-11 w-11 shrink-0">
-            <Send className="h-4 w-4" />
+          <Button onClick={() => void doSend()} disabled={(!body.trim() && !file) || sending} size="icon" className="h-11 w-11 shrink-0">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
       </div>
