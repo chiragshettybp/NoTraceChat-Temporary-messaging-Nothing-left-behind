@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Lock, Send, ShieldCheck, WifiOff } from "lucide-react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { AlertTriangle, Loader2, Lock, RefreshCw, Send, ShieldCheck, WifiOff } from "lucide-react";
 
 import { PageShell } from "@/components/landing/PageShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,6 +12,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
+import {
+  createTypingSignal,
+  isTerminalSendError,
+  sendWithRetry,
+  type ConnState,
+} from "@/lib/chat-transport";
 
 export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   head: () => ({
