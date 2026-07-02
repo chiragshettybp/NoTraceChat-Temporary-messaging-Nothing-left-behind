@@ -644,7 +644,7 @@ function MessageRow({
           }`}
         >
           {m.body && <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>}
-          <AttachmentPreview message={m} mine={mine} />
+          <AttachmentPreview message={m} mine={mine} dashboardId={dashboardId} />
           <div
             className={`mt-1 text-[10px] ${
               mine ? "text-primary-foreground/70" : "text-muted-foreground"
