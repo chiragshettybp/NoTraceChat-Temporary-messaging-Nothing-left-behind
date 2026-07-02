@@ -786,38 +786,58 @@ export const verifyExpiredDashboard = createServerFn({ method: "POST" })
     const { useSession } = await import("@tanstack/react-start/server");
     const { getSessionConfig, getVisitorSessionConfig } = await import("./session.server");
 
+    // Read caller identity from httpOnly cookies. The dashboardId in the
+    // request body is treated as a client hint only — we NEVER touch the DB
+    // for a dashboardId the caller can't prove they hold (host session or
+    // visitor grant). This closes the existence-oracle: unauthenticated
+    // callers always get { status: "deleted" } regardless of DB state.
+    let hostDashboardId: string | null = null;
+    let visitorDashboardIds = new Set<string>();
+    try {
+      const host = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+      hostDashboardId = host.data?.dashboardId ?? null;
+    } catch {}
+    try {
+      const visitor = await useSession<{ chats: Record<string, string> }>(getVisitorSessionConfig());
+      visitorDashboardIds = new Set(Object.keys(visitor.data?.chats ?? {}));
+    } catch {}
+
+    const claimed = data.dashboardId ?? hostDashboardId;
+    const authorized =
+      !!claimed &&
+      (claimed === hostDashboardId || visitorDashboardIds.has(claimed));
+
     let status: "expired" | "deleted" | "active" = "deleted";
 
-    if (data.dashboardId) {
+    if (authorized && claimed) {
       const { data: row } = await supabaseAdmin
         .from("dashboards")
         .select("dashboard_id, expires_at, status")
-        .eq("dashboard_id", data.dashboardId)
+        .eq("dashboard_id", claimed)
         .maybeSingle();
 
       if (!row) {
         status = "deleted";
       } else if (row.status !== "active" || new Date(row.expires_at) <= new Date()) {
-        // Idempotent cleanup: hard-delete the dashboard (cascade removes convos/messages)
-        await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
+        await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", claimed);
         status = "expired";
       } else {
         status = "active";
       }
     }
 
-    // Clear any related client cookies (idempotent).
+    // Cookie cleanup is always safe (operates on the caller's own cookies).
     try {
       const host = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
-      if (!data.dashboardId || host.data?.dashboardId === data.dashboardId) {
+      if (!claimed || host.data?.dashboardId === claimed) {
         await host.clear();
       }
     } catch {}
     try {
       const visitor = await useSession<{ chats: Record<string, string> }>(getVisitorSessionConfig());
-      if (data.dashboardId && visitor.data?.chats?.[data.dashboardId]) {
+      if (claimed && visitor.data?.chats?.[claimed]) {
         const next = { ...visitor.data.chats };
-        delete next[data.dashboardId];
+        delete next[claimed];
         await visitor.update({ chats: next });
       }
     } catch {}
