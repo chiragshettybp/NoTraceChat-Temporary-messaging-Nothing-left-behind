@@ -99,7 +99,7 @@ export const createDashboard = createServerFn({ method: "POST" })
       dashboard_id: dashboardId,
       pin_hash: pinHash,
       pin_salt: saltB64,
-      pin_algo: "pbkdf2-sha256-200000",
+      pin_algo: "pbkdf2-sha256-600000",
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
