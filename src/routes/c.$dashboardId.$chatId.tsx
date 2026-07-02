@@ -158,6 +158,7 @@ function VisitorChatPage() {
       setMessages((prev) => mergeServerMessages(prev, serverMsgs));
       setAnonNumber(result.conversation.anonNumber);
       setExpiresAt(result.expiresAt);
+      setCompanyName(result.companyName ?? null);
       if (result.conversation.status !== "active") {
         setPhase("closed");
         return;
