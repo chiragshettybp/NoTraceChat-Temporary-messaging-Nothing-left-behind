@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
-  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip,
 } from "lucide-react";
 import QRCode from "qrcode";
 
@@ -23,6 +23,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings,
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
@@ -48,6 +50,10 @@ type Msg = {
   conversation_id: string;
   sender: "host" | "visitor";
   body: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
   created_at: string;
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
@@ -267,10 +273,10 @@ function DashboardPage() {
   // Optimistic send + retry (host side)
   const sendMsgFn = useServerFn(sendHostMessage);
   const attemptHostSend = useCallback(
-    async (conversationId: string, clientId: string, text: string) => {
+    async (conversationId: string, clientId: string, text: string, attachment?: AttachmentDraft | null) => {
       try {
         await sendWithRetry(sendMsgFn, {
-          data: { dashboardId: dashboardId!, conversationId, body: text, clientId },
+          data: { dashboardId: dashboardId!, conversationId, body: text, clientId, attachment },
         });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
@@ -289,18 +295,26 @@ function DashboardPage() {
   );
 
   const doHostSend = useCallback(
-    async (conversationId: string, text: string) => {
+    async (conversationId: string, text: string, file?: File | null) => {
       if (!dashboardId) return;
       const clientId = crypto.randomUUID();
+      let attachment: AttachmentDraft | null = null;
+      if (file) {
+        attachment = await uploadChatFile({ dashboardId, conversationId, sender: "host", file });
+      }
       const optimistic: Msg = {
         id: clientId,
         conversation_id: conversationId,
         sender: "host",
         body: text,
+        attachment_path: attachment?.attachment_path ?? null,
+        attachment_name: attachment?.attachment_name ?? null,
+        attachment_type: attachment?.attachment_type ?? null,
+        attachment_size: attachment?.attachment_size ?? null,
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => upsertMsg(prev, optimistic));
-      await attemptHostSend(conversationId, clientId, text);
+      await attemptHostSend(conversationId, clientId, text, attachment);
     },
     [attemptHostSend, dashboardId],
   );
@@ -313,7 +327,12 @@ function DashboardPage() {
         n.delete(m.id);
         return n;
       });
-      void attemptHostSend(m.conversation_id, m.id, m.body);
+      void attemptHostSend(m.conversation_id, m.id, m.body, {
+        attachment_path: m.attachment_path,
+        attachment_name: m.attachment_name,
+        attachment_type: m.attachment_type,
+        attachment_size: m.attachment_size,
+      });
     },
     [attemptHostSend],
   );
@@ -405,7 +424,7 @@ function DashboardPage() {
                 failedIds={failedIds}
                 visitorOnline={visitorOnline}
                 visitorTyping={visitorTyping}
-                onSend={(text) => void doHostSend(selected.id, text)}
+                onSend={(text, file) => void doHostSend(selected.id, text, file)}
                 onRetry={retryHostMessage}
                 onTyping={sendHostTyping}
                 onClosed={() => setSelectedId(null)}
