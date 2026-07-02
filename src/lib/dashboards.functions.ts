@@ -726,6 +726,8 @@ export const closeConversation = createServerFn({ method: "POST" })
       broadcast(`chat:${data.conversationId}`, "convo-closed", { id: data.conversationId }),
       broadcast(`dash:${data.dashboardId}`, "convo-deleted", { id: data.conversationId }),
     ]);
+    // Purge ALL storage objects for this conversation before deleting DB rows.
+    await purgeStoragePrefix(supabaseAdmin, `${data.dashboardId}/${data.conversationId}`);
     await supabaseAdmin
       .from("conversations")
       .delete()
@@ -760,6 +762,9 @@ export const endDashboard = createServerFn({ method: "POST" })
     await Promise.all(
       (convos ?? []).map((c) => broadcast(`chat:${c.id}`, "dashboard-ended", {})),
     );
+
+    // Purge every storage object under this dashboard's prefix.
+    await purgeStoragePrefix(supabaseAdmin, data.dashboardId);
 
     await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
 
