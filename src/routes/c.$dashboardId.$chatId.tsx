@@ -1,14 +1,12 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { AlertTriangle, Loader2, Lock, Paperclip, RefreshCw, Send, ShieldCheck, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Loader2, Lock, Paperclip, RefreshCw, Send, WifiOff, X } from "lucide-react";
 
-import { PageShell } from "@/components/landing/PageShell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
@@ -59,6 +57,11 @@ function upsertMsg(prev: Msg[], m: Msg): Msg[] {
   return sortMsgs([...prev, m]);
 }
 
+function mergeServerMessages(prev: Msg[], serverMsgs: Msg[]): Msg[] {
+  const serverIds = new Set(serverMsgs.map((m) => m.id));
+  return sortMsgs([...prev.filter((m) => !serverIds.has(m.id)), ...serverMsgs]);
+}
+
 function attachmentFromMsg(m: Msg): AttachmentDraft | null {
   if (!m.attachment_path || !m.attachment_name) return null;
   return {
@@ -84,8 +87,6 @@ function fmtTime(iso: string) {
 
 function VisitorChatPage() {
   const { dashboardId, chatId } = Route.useParams();
-  const _navigate = useNavigate();
-  void _navigate;
   const ensureFiles = useServerFn(ensureChatFilesBucket);
 
   const [phase, setPhase] = useState<Phase>("connecting");
@@ -110,12 +111,22 @@ function VisitorChatPage() {
   const hostTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseRef = useRef<Phase>("connecting");
 
-  const hostHasReplied = useMemo(() => messages.some((m) => m.sender === "host"), [messages]);
-  void hostHasReplied;
   const lastSeenVisitorId = useMemo(
     () => lastSeenVisitorIdOf(messages, readAt),
     [messages, readAt],
   );
+
+  const applyIncomingMessage = useCallback((m: Msg) => {
+    if (!m?.id) return;
+    setMessages((prev) => upsertMsg(prev, { ...m, conversation_id: m.conversation_id ?? chatId }));
+    setFailedIds((s) => {
+      if (!s.has(m.id)) return s;
+      const n = new Set(s);
+      n.delete(m.id);
+      return n;
+    });
+    if (m.sender === "host") setPhase("active");
+  }, [chatId]);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -166,11 +177,7 @@ function VisitorChatPage() {
         attachment_size: r.attachment_size,
         created_at: r.created_at,
       }));
-      setMessages((prev) => {
-        const serverIds = new Set(serverMsgs.map((m) => m.id));
-        const kept = prev.filter((m) => !serverIds.has(m.id));
-        return sortMsgs([...serverMsgs, ...kept]);
-      });
+      setMessages((prev) => mergeServerMessages(prev, serverMsgs));
       setAnonNumber(conversation.anon_number);
       setExpiresAt(dashboard.expires_at);
       if (conversation.status !== "active") {
@@ -186,6 +193,18 @@ function VisitorChatPage() {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Durable fallback: Supabase broadcasts and postgres_changes are realtime,
+  // but some browsers/networks can miss websocket events. A light backfill keeps
+  // host replies, files, and expiration state visible without a page refresh.
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      if (phaseRef.current !== "closed" && phaseRef.current !== "expired" && phaseRef.current !== "unauthorized") {
+        void refresh();
+      }
+    }, 2500);
+    return () => window.clearInterval(tick);
   }, [refresh]);
 
   // navigator online/offline → conn state
@@ -218,15 +237,7 @@ function VisitorChatPage() {
 
     channel
       .on("broadcast", { event: "msg" }, ({ payload }) => {
-        const m = payload as Msg;
-        setMessages((prev) => upsertMsg(prev, m));
-        setFailedIds((s) => {
-          if (!s.has(m.id)) return s;
-          const n = new Set(s);
-          n.delete(m.id);
-          return n;
-        });
-        if (m.sender === "host") setPhase("active");
+        applyIncomingMessage(payload as Msg);
       })
       .on("broadcast", { event: "convo-closed" }, () => setPhase("closed"))
       .on("broadcast", { event: "dashboard-ended" }, () => setPhase("expired"))
@@ -249,6 +260,38 @@ function VisitorChatPage() {
       .on("presence", { event: "sync" }, applyPresence)
       .on("presence", { event: "join" }, applyPresence)
       .on("presence", { event: "leave" }, applyPresence)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${chatId}` },
+        ({ new: row }) => applyIncomingMessage(row as Msg),
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
+        ({ new: row }) => {
+          const next = row as { status?: string };
+          if (next.status && next.status !== "active") setPhase("closed");
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
+        () => setPhase("closed"),
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "dashboards", filter: `dashboard_id=eq.${dashboardId}` },
+        ({ new: row }) => {
+          const next = row as { status?: string; expires_at?: string };
+          if (next.expires_at) setExpiresAt(next.expires_at);
+          if (next.status && next.status !== "active") setPhase("expired");
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "dashboards", filter: `dashboard_id=eq.${dashboardId}` },
+        () => setPhase("expired"),
+      )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           void channel.track({ role: "visitor", at: Date.now() });
@@ -268,7 +311,7 @@ function VisitorChatPage() {
       channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [chatId, refresh]);
+  }, [chatId, dashboardId, refresh, applyIncomingMessage]);
 
   // Outgoing typing signal
   const typing = useMemo(
@@ -480,11 +523,9 @@ function VisitorChatPage() {
             : { label: "Live", tone: "ok" as const };
 
   return (
-    <PageShell>
-      <section className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-2xl flex-col px-3 py-4 sm:px-4 sm:py-6">
-        <Card className="lg-glass flex min-h-0 flex-1 flex-col border-border/60">
+    <main className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-background text-foreground">
           {/* Header */}
-          <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
               <div className="ds-tile tint-indigo shrink-0">
                 <Lock className="h-3.5 w-3.5 text-white" />
@@ -566,7 +607,7 @@ function VisitorChatPage() {
           </div>
 
           {/* Composer */}
-          <div className="border-t border-border/50 p-3 sm:p-4">
+          <div className="shrink-0 border-t border-border/50 p-3 sm:p-4">
             {file && (
               <div className="mb-2 flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-3 py-2 text-xs">
                 <Paperclip className="h-3.5 w-3.5 text-primary" />
@@ -577,7 +618,7 @@ function VisitorChatPage() {
               </div>
             )}
             {fileError && <p className="mb-2 text-xs text-destructive">{fileError}</p>}
-            <CardContent className="flex items-end gap-2 p-0">
+            <div className="flex items-end gap-2">
               <input
                 ref={fileRef}
                 type="file"
@@ -611,15 +652,9 @@ function VisitorChatPage() {
               >
                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </Button>
-            </CardContent>
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <ShieldCheck className="h-3 w-3 text-primary" />
-              Temporary session. Messages disappear when the host ends the chat or the dashboard expires.
             </div>
           </div>
-        </Card>
-      </section>
-    </PageShell>
+    </main>
   );
 }
 
@@ -695,23 +730,16 @@ function EmptyState({ icon, title, desc }: { icon: React.ReactNode; title: strin
 
 function TerminalCard({ title, desc }: { title: string; desc: string }) {
   return (
-    <PageShell>
-      <section className="mx-auto w-full max-w-lg px-4 py-16">
-        <Card className="lg-glass border-border/60">
-          <CardContent className="space-y-4 p-6 text-center">
-            <div className="mx-auto ds-tile tint-indigo">
-              <ShieldCheck className="h-4 w-4 text-white" />
-            </div>
-            <div>
-              <div className="text-lg font-medium">{title}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{desc}</p>
-            </div>
-            <Button asChild className="w-full">
-              <Link to="/">Return Home</Link>
-            </Button>
-          </CardContent>
-        </Card>
+    <main className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center bg-background px-4 text-foreground">
+      <section className="w-full max-w-md space-y-4 text-center">
+        <div>
+          <h1 className="text-lg font-medium">{title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{desc}</p>
+        </div>
+        <Button asChild className="w-full">
+          <Link to="/">Return Home</Link>
+        </Button>
       </section>
-    </PageShell>
+    </main>
   );
 }
