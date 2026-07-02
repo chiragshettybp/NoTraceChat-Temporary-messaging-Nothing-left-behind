@@ -71,8 +71,13 @@ function IpManagementPage() {
   });
 
   const block = useMutation({
-    mutationFn: (payload: Parameters<typeof adminBlockIp>[0]["data"]) =>
-      adminBlockIp({ data: payload }),
+    mutationFn: (payload: {
+      ip: string;
+      kind: "block" | "shadow" | "temp";
+      reason?: string | null;
+      notes?: string | null;
+      expiresInHours?: number | null;
+    }) => adminBlockIp({ data: payload }),
     onSuccess: (r) => {
       if (!r.ok) return toast.error(`Block failed: ${r.error}`);
       toast.success("IP blocked");
