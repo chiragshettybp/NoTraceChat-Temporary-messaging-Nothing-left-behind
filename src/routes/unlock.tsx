@@ -18,7 +18,7 @@ export const Route = createFileRoute("/unlock")({
   head: () => ({
     meta: [
       { title: "Unlock Dashboard — NoTraceChat" },
-      { name: "description", content: "Return to your active temporary dashboard using your Dashboard ID and 6-digit PIN." },
+      { name: "description", content: "Return to your active temporary dashboard using your Dashboard ID and 8-digit PIN." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
