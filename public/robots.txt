@@ -8,5 +8,6 @@ Disallow: /c/
 Disallow: /expired
 Disallow: /_serverFn/
 Disallow: /api/
+Disallow: /onlyadmin
 
 Sitemap: https://notracechat.lovable.app/sitemap.xml
