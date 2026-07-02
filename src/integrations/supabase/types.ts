@@ -21,6 +21,7 @@ export type Database = {
           dashboard_id: string
           duration_seconds: number
           expires_at: string
+          failed_unlock_attempts: number
           last_activity: string
           pin_algo: string
           pin_hash: string
@@ -28,6 +29,7 @@ export type Database = {
           public_chat_code: string
           settings: Json
           status: string
+          unlock_locked_until: string | null
         }
         Insert: {
           chat_count?: number
@@ -35,6 +37,7 @@ export type Database = {
           dashboard_id: string
           duration_seconds: number
           expires_at: string
+          failed_unlock_attempts?: number
           last_activity?: string
           pin_algo?: string
           pin_hash: string
@@ -42,6 +45,7 @@ export type Database = {
           public_chat_code: string
           settings?: Json
           status?: string
+          unlock_locked_until?: string | null
         }
         Update: {
           chat_count?: number
@@ -49,6 +53,7 @@ export type Database = {
           dashboard_id?: string
           duration_seconds?: number
           expires_at?: string
+          failed_unlock_attempts?: number
           last_activity?: string
           pin_algo?: string
           pin_hash?: string
@@ -56,6 +61,7 @@ export type Database = {
           public_chat_code?: string
           settings?: Json
           status?: string
+          unlock_locked_until?: string | null
         }
         Relationships: []
       }
