@@ -1,5 +1,4 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { ShieldCheck, Clock, EyeOff, Trash2, KeyRound, Eye, Loader2, AlertCircle } from "lucide-react";
 
@@ -10,7 +9,6 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { createDashboard } from "@/lib/dashboards.functions";
 
 const DURATIONS: { label: string; seconds: number }[] = [
   { label: "5 min", seconds: 5 * 60 },
@@ -42,7 +40,6 @@ export const Route = createFileRoute("/create")({
 
 function CreateDashboardPage() {
   const router = useRouter();
-  const create = useServerFn(createDashboard);
 
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -63,15 +60,24 @@ function CreateDashboardPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await create({ data: { pin, durationSeconds: duration } });
+      const response = await fetch("/api/public/create-dashboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pin, durationSeconds: duration }),
+        credentials: "same-origin",
+      });
+
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || "CREATE_FAILED");
+      }
+
       await router.navigate({ to: "/dashboard" });
     } catch (err) {
       console.error(err);
       const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("TOO_MANY_ACTIVE")) {
-        setError("You already have 5 active dashboards. End one before creating another.");
-      } else if (msg.includes("RATE_LIMITED")) {
-        setError("Too many dashboards created recently. Please wait an hour and try again.");
+      if (msg.includes("INVALID_INPUT")) {
+        setError("Enter matching 8-digit PINs and choose a duration.");
       } else {
         setError("Could not create your dashboard. Please try again.");
       }

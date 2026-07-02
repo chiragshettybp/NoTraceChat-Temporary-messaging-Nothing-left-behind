@@ -93,49 +93,6 @@ export const createDashboard = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => createSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { getRequest } = await import("@tanstack/react-start/server");
-
-    // Derive a privacy-preserving creator fingerprint from IP + SESSION_SECRET.
-    // We never store the raw IP.
-    const req = getRequest();
-    const fwd = req.headers.get("x-forwarded-for") ?? "";
-    const ip =
-      fwd.split(",")[0]?.trim() ||
-      req.headers.get("cf-connecting-ip") ||
-      req.headers.get("x-real-ip") ||
-      "unknown";
-    const secret = process.env.SESSION_SECRET ?? "dev-session-secret";
-    const macKey = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const macBuf = await crypto.subtle.sign("HMAC", macKey, new TextEncoder().encode(`ip:${ip}`));
-    const creatorHash = toB64(new Uint8Array(macBuf));
-
-    // Abuse cap 1: max 5 active (non-expired, non-ended) dashboards per creator.
-    const nowIso = new Date().toISOString();
-    const { count: activeCount } = await supabaseAdmin
-      .from("dashboards")
-      .select("dashboard_id", { count: "exact", head: true })
-      .eq("creator_hash", creatorHash)
-      .eq("status", "active")
-      .gt("expires_at", nowIso);
-    if ((activeCount ?? 0) >= 5) throw new Error("TOO_MANY_ACTIVE");
-
-    // Abuse cap 2: max 10 dashboard creations per hour per creator.
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count: recentCount } = await supabaseAdmin
-      .from("dashboards")
-      .select("dashboard_id", { count: "exact", head: true })
-      .eq("creator_hash", creatorHash)
-      .gte("created_at", hourAgo);
-    if ((recentCount ?? 0) >= 10) throw new Error("RATE_LIMITED");
-
-
-
     // 16 bytes -> ~22 base58 chars; use 16-char base58 (≈93 bits) is too low; use 22.
     const idBytes = new Uint8Array(22);
     crypto.getRandomValues(idBytes);
@@ -170,7 +127,6 @@ export const createDashboard = createServerFn({ method: "POST" })
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
-      creator_hash: creatorHash,
     });
 
 
