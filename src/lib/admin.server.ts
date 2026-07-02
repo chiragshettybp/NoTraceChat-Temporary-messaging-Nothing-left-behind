@@ -121,5 +121,3 @@ export function clearLoginBucket(ip: string) {
 
 export { ADMIN_COOKIE_NAME, ADMIN_SESSION_TTL_SECONDS, LOGIN_MAX_ATTEMPTS, LOGIN_LOCKOUT_SECONDS };
 
-// Legacy cookie shim so we can use getCookie/setCookie if we ever need them.
-export { getCookie, setCookie };
