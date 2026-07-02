@@ -189,3 +189,36 @@ export const unlockDashboard = createServerFn({ method: "POST" })
 
     return { dashboardId: dashboard.dashboard_id, expiresAt: dashboard.expires_at };
   });
+
+const JOIN_CODE_REGEX = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
+const joinSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .pipe(z.string().regex(JOIN_CODE_REGEX, "Invalid chat code")),
+});
+
+const JOIN_GENERIC = "Unable to find an active chat. Please verify the code and try again.";
+
+export const joinChat = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => joinSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: dashboard } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id, expires_at, status")
+      .eq("public_chat_code", data.code)
+      .maybeSingle();
+
+    if (!dashboard) throw new Error(JOIN_GENERIC);
+
+    const now = new Date();
+    if (new Date(dashboard.expires_at) <= now || dashboard.status !== "active") {
+      await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", dashboard.dashboard_id);
+      throw new Error("EXPIRED");
+    }
+
+    return { dashboardId: dashboard.dashboard_id };
+  });
