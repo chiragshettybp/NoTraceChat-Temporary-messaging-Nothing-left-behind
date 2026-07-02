@@ -15,7 +15,7 @@ export type VisitorSession = {
 function baseCookie() {
   return {
     httpOnly: true,
-    sameSite: "lax" as const,
+    sameSite: "strict" as const,
     secure: true,
     path: "/",
   };
