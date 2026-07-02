@@ -83,6 +83,10 @@ function VisitorEntryPage() {
       await navigate({ to: "/c/$dashboardId/$chatId", params: { dashboardId: realDashboardId, chatId } });
     } catch (e) {
       console.error("startVisitorChat failed", e);
+      if ((e as Error)?.message === "EXPIRED") {
+        navigate({ to: "/expired" });
+        return;
+      }
       setError("We couldn't start your chat. Please check your connection and try again.");
       setLoading(false);
     } finally {
