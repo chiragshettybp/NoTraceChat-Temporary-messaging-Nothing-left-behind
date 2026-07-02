@@ -674,6 +674,71 @@ function SidebarInner({
 
 // ---------------------------------------------------------------------------
 
+function CompanyNameField({
+  meta, setMeta, dashboardId,
+}: { meta: Meta; setMeta: (m: Meta) => void; dashboardId: string }) {
+  const save = useServerFn(updateCompanyName);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(meta.companyName ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setValue(meta.companyName ?? ""); }, [meta.companyName]);
+
+  const commit = useCallback(async () => {
+    const trimmed = value.trim().slice(0, 80);
+    if ((meta.companyName ?? "") === trimmed) { setEditing(false); return; }
+    setSaving(true);
+    try {
+      const res = await save({ data: { dashboardId, companyName: trimmed || null } });
+      setMeta({ ...meta, companyName: res.companyName });
+      setEditing(false);
+    } catch {
+      /* keep editing on error */
+    } finally {
+      setSaving(false);
+    }
+  }, [dashboardId, meta, save, setMeta, value]);
+
+  return (
+    <div className="mt-3">
+      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Company name</Label>
+      {editing ? (
+        <div className="mt-1 flex items-center gap-1.5">
+          <Input
+            autoFocus
+            value={value}
+            maxLength={80}
+            placeholder="e.g. Acme Inc."
+            onChange={(e) => setValue(e.target.value.slice(0, 80))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); void commit(); }
+              else if (e.key === "Escape") { setValue(meta.companyName ?? ""); setEditing(false); }
+            }}
+            className="h-8 text-sm"
+          />
+          <Button size="sm" variant="ghost" className="h-8 px-2" onClick={commit} disabled={saving}>
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="mt-1 flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-foreground transition-colors hover:border-border/60 hover:bg-card/40"
+        >
+          <span className={cn("truncate", !meta.companyName && "text-muted-foreground")}>
+            {meta.companyName || "Set company name"}
+          </span>
+          <span className="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">Edit</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+
 function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
