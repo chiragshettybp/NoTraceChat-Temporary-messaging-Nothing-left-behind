@@ -72,7 +72,7 @@ function VisitorChatPage() {
   const refresh = useCallback(async () => {
     try {
       const res = await loadChat({ data: { dashboardId, chatId } });
-      setMessages(res.messages as Msg[]);
+      setMessages(sortMsgs(res.messages as Msg[]));
       setAnonNumber(res.conversation.anonNumber);
       setExpiresAt(res.expiresAt);
       if (res.conversation.status !== "active") {
