@@ -26,7 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import {
-  getHostDashboard, sendHostMessage, updateDashboardSettings,
+  getHostDashboard, sendHostMessage, updateDashboardSettings, updateCompanyName,
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
   listHostConversations, listHostMessages, ensureChatFilesBucket,
 } from "@/lib/dashboards.functions";
