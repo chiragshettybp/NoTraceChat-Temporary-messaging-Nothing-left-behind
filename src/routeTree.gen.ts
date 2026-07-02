@@ -24,8 +24,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
 import { Route as OnlyadminSystemRouteImport } from './routes/onlyadmin/system'
 import { Route as OnlyadminStorageRouteImport } from './routes/onlyadmin/storage'
+import { Route as OnlyadminSettingsRouteImport } from './routes/onlyadmin/settings'
+import { Route as OnlyadminSecurityRouteImport } from './routes/onlyadmin/security'
+import { Route as OnlyadminRealtimeRouteImport } from './routes/onlyadmin/realtime'
 import { Route as OnlyadminRateLimitsRouteImport } from './routes/onlyadmin/rate-limits'
+import { Route as OnlyadminProfileRouteImport } from './routes/onlyadmin/profile'
 import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
+import { Route as OnlyadminLogsRouteImport } from './routes/onlyadmin/logs'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
 import { Route as OnlyadminIpManagementRouteImport } from './routes/onlyadmin/ip-management'
 import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
@@ -113,14 +118,39 @@ const OnlyadminStorageRoute = OnlyadminStorageRouteImport.update({
   path: '/storage',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminSettingsRoute = OnlyadminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminSecurityRoute = OnlyadminSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminRealtimeRoute = OnlyadminRealtimeRouteImport.update({
+  id: '/realtime',
+  path: '/realtime',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminRateLimitsRoute = OnlyadminRateLimitsRouteImport.update({
   id: '/rate-limits',
   path: '/rate-limits',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminProfileRoute = OnlyadminProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminMessagesRoute = OnlyadminMessagesRouteImport.update({
   id: '/messages',
   path: '/messages',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminLogsRoute = OnlyadminLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
 const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
@@ -201,8 +231,13 @@ export interface FileRoutesByFullPath {
   '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/ip-management': typeof OnlyadminIpManagementRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/logs': typeof OnlyadminLogsRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
+  '/onlyadmin/profile': typeof OnlyadminProfileRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/realtime': typeof OnlyadminRealtimeRoute
+  '/onlyadmin/security': typeof OnlyadminSecurityRoute
+  '/onlyadmin/settings': typeof OnlyadminSettingsRoute
   '/onlyadmin/storage': typeof OnlyadminStorageRoute
   '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -230,8 +265,13 @@ export interface FileRoutesByTo {
   '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/ip-management': typeof OnlyadminIpManagementRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/logs': typeof OnlyadminLogsRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
+  '/onlyadmin/profile': typeof OnlyadminProfileRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/realtime': typeof OnlyadminRealtimeRoute
+  '/onlyadmin/security': typeof OnlyadminSecurityRoute
+  '/onlyadmin/settings': typeof OnlyadminSettingsRoute
   '/onlyadmin/storage': typeof OnlyadminStorageRoute
   '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
@@ -261,8 +301,13 @@ export interface FileRoutesById {
   '/onlyadmin/files': typeof OnlyadminFilesRoute
   '/onlyadmin/ip-management': typeof OnlyadminIpManagementRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/logs': typeof OnlyadminLogsRoute
   '/onlyadmin/messages': typeof OnlyadminMessagesRoute
+  '/onlyadmin/profile': typeof OnlyadminProfileRoute
   '/onlyadmin/rate-limits': typeof OnlyadminRateLimitsRoute
+  '/onlyadmin/realtime': typeof OnlyadminRealtimeRoute
+  '/onlyadmin/security': typeof OnlyadminSecurityRoute
+  '/onlyadmin/settings': typeof OnlyadminSettingsRoute
   '/onlyadmin/storage': typeof OnlyadminStorageRoute
   '/onlyadmin/system': typeof OnlyadminSystemRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
@@ -293,8 +338,13 @@ export interface FileRouteTypes {
     | '/onlyadmin/files'
     | '/onlyadmin/ip-management'
     | '/onlyadmin/login'
+    | '/onlyadmin/logs'
     | '/onlyadmin/messages'
+    | '/onlyadmin/profile'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/realtime'
+    | '/onlyadmin/security'
+    | '/onlyadmin/settings'
     | '/onlyadmin/storage'
     | '/onlyadmin/system'
     | '/onlyadmin/'
@@ -322,8 +372,13 @@ export interface FileRouteTypes {
     | '/onlyadmin/files'
     | '/onlyadmin/ip-management'
     | '/onlyadmin/login'
+    | '/onlyadmin/logs'
     | '/onlyadmin/messages'
+    | '/onlyadmin/profile'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/realtime'
+    | '/onlyadmin/security'
+    | '/onlyadmin/settings'
     | '/onlyadmin/storage'
     | '/onlyadmin/system'
     | '/onlyadmin'
@@ -352,8 +407,13 @@ export interface FileRouteTypes {
     | '/onlyadmin/files'
     | '/onlyadmin/ip-management'
     | '/onlyadmin/login'
+    | '/onlyadmin/logs'
     | '/onlyadmin/messages'
+    | '/onlyadmin/profile'
     | '/onlyadmin/rate-limits'
+    | '/onlyadmin/realtime'
+    | '/onlyadmin/security'
+    | '/onlyadmin/settings'
     | '/onlyadmin/storage'
     | '/onlyadmin/system'
     | '/onlyadmin/'
@@ -485,6 +545,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminStorageRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/settings': {
+      id: '/onlyadmin/settings'
+      path: '/settings'
+      fullPath: '/onlyadmin/settings'
+      preLoaderRoute: typeof OnlyadminSettingsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/security': {
+      id: '/onlyadmin/security'
+      path: '/security'
+      fullPath: '/onlyadmin/security'
+      preLoaderRoute: typeof OnlyadminSecurityRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/realtime': {
+      id: '/onlyadmin/realtime'
+      path: '/realtime'
+      fullPath: '/onlyadmin/realtime'
+      preLoaderRoute: typeof OnlyadminRealtimeRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/rate-limits': {
       id: '/onlyadmin/rate-limits'
       path: '/rate-limits'
@@ -492,11 +573,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminRateLimitsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/profile': {
+      id: '/onlyadmin/profile'
+      path: '/profile'
+      fullPath: '/onlyadmin/profile'
+      preLoaderRoute: typeof OnlyadminProfileRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/messages': {
       id: '/onlyadmin/messages'
       path: '/messages'
       fullPath: '/onlyadmin/messages'
       preLoaderRoute: typeof OnlyadminMessagesRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/logs': {
+      id: '/onlyadmin/logs'
+      path: '/logs'
+      fullPath: '/onlyadmin/logs'
+      preLoaderRoute: typeof OnlyadminLogsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
     '/onlyadmin/login': {
@@ -588,8 +683,13 @@ interface OnlyadminRouteRouteChildren {
   OnlyadminFilesRoute: typeof OnlyadminFilesRoute
   OnlyadminIpManagementRoute: typeof OnlyadminIpManagementRoute
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
+  OnlyadminLogsRoute: typeof OnlyadminLogsRoute
   OnlyadminMessagesRoute: typeof OnlyadminMessagesRoute
+  OnlyadminProfileRoute: typeof OnlyadminProfileRoute
   OnlyadminRateLimitsRoute: typeof OnlyadminRateLimitsRoute
+  OnlyadminRealtimeRoute: typeof OnlyadminRealtimeRoute
+  OnlyadminSecurityRoute: typeof OnlyadminSecurityRoute
+  OnlyadminSettingsRoute: typeof OnlyadminSettingsRoute
   OnlyadminStorageRoute: typeof OnlyadminStorageRoute
   OnlyadminSystemRoute: typeof OnlyadminSystemRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
@@ -604,8 +704,13 @@ const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminFilesRoute: OnlyadminFilesRoute,
   OnlyadminIpManagementRoute: OnlyadminIpManagementRoute,
   OnlyadminLoginRoute: OnlyadminLoginRoute,
+  OnlyadminLogsRoute: OnlyadminLogsRoute,
   OnlyadminMessagesRoute: OnlyadminMessagesRoute,
+  OnlyadminProfileRoute: OnlyadminProfileRoute,
   OnlyadminRateLimitsRoute: OnlyadminRateLimitsRoute,
+  OnlyadminRealtimeRoute: OnlyadminRealtimeRoute,
+  OnlyadminSecurityRoute: OnlyadminSecurityRoute,
+  OnlyadminSettingsRoute: OnlyadminSettingsRoute,
   OnlyadminStorageRoute: OnlyadminStorageRoute,
   OnlyadminSystemRoute: OnlyadminSystemRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
