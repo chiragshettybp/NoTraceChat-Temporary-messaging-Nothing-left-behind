@@ -41,7 +41,7 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
     keyMaterial,
     256,
   );
@@ -126,7 +126,7 @@ export const createDashboard = createServerFn({ method: "POST" })
       dashboard_id: dashboardId,
       pin_hash: pinHash,
       pin_salt: saltB64,
-      pin_algo: "pbkdf2-sha256-600000",
+      pin_algo: "pbkdf2-sha256-100000",
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
