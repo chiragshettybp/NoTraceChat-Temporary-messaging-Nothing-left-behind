@@ -295,7 +295,7 @@ function SidebarInner({
   conversations: Convo[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  rtStatus: "connecting" | "online" | "offline";
+  rtStatus: ConnState;
   router: ReturnType<typeof useRouter>;
 }) {
   const [query, setQuery] = useState("");
