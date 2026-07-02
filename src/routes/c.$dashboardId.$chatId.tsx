@@ -93,33 +93,19 @@ function VisitorChatPage() {
     void refresh();
   }, [refresh]);
 
-  // Realtime: messages + conversation state
+  // Realtime: broadcast channel keyed by the chatId (UUID capability).
+  // No DB SELECT surface — server publishes events after each write.
   useEffect(() => {
     if (phase === "unauthorized" || phase === "expired") return;
     const channel = supabase
-      .channel(`visitor:${chatId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${chatId}` },
-        (payload) => {
-          const m = payload.new as Msg;
-          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-          if (m.sender === "host") setPhase("active");
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
-        (payload) => {
-          const c = payload.new as { status: string };
-          if (c.status !== "active") setPhase("closed");
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "conversations", filter: `id=eq.${chatId}` },
-        () => setPhase("closed"),
-      )
+      .channel(`chat:${chatId}`)
+      .on("broadcast", { event: "msg" }, ({ payload }) => {
+        const m = payload as Msg;
+        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        if (m.sender === "host") setPhase("active");
+      })
+      .on("broadcast", { event: "convo-closed" }, () => setPhase("closed"))
+      .on("broadcast", { event: "dashboard-ended" }, () => setPhase("expired"))
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
