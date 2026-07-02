@@ -135,40 +135,10 @@ function VisitorChatPage() {
   // Initial load (also called on reconnect to backfill)
   const refresh = useCallback(async () => {
     try {
-      const { data: dashboard, error: dErr } = await supabase
-        .from("dashboards")
-        .select("dashboard_id, expires_at, status")
-        .eq("dashboard_id", dashboardId)
-        .maybeSingle();
-      if (dErr) throw dErr;
-      if (!dashboard) {
-        setPhase("expired");
-        return;
-      }
-      if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
-        setPhase("expired");
-        return;
-      }
-      const { data: conversation, error: cErr } = await supabase
-        .from("conversations")
-        .select("id, anon_number, status")
-        .eq("id", chatId)
-        .eq("dashboard_id", dashboardId)
-        .maybeSingle();
-      if (cErr) throw cErr;
-      if (!conversation) {
-        setPhase("closed");
-        return;
-      }
-      const { data: rows } = await supabase
-        .from("messages")
-        .select("id, conversation_id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
-        .eq("conversation_id", chatId)
-        .order("created_at", { ascending: true })
-        .limit(500);
-      const serverMsgs: Msg[] = (rows ?? []).map((r) => ({
+      const result = await fetchVisitorChat({ data: { dashboardId, chatId } });
+      const serverMsgs: Msg[] = (result.messages ?? []).map((r: any) => ({
         id: r.id,
-        conversation_id: r.conversation_id,
+        conversation_id: chatId,
         sender: r.sender,
         body: r.body,
         attachment_path: r.attachment_path,
@@ -178,18 +148,31 @@ function VisitorChatPage() {
         created_at: r.created_at,
       }));
       setMessages((prev) => mergeServerMessages(prev, serverMsgs));
-      setAnonNumber(conversation.anon_number);
-      setExpiresAt(dashboard.expires_at);
-      if (conversation.status !== "active") {
+      setAnonNumber(result.conversation.anonNumber);
+      setExpiresAt(result.expiresAt);
+      if (result.conversation.status !== "active") {
         setPhase("closed");
         return;
       }
       setPhase(serverMsgs.some((m) => m.sender === "host") ? "active" : "waiting");
     } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e ?? "");
+      if (msg === "DASHBOARD_EXPIRED" || msg === "DASHBOARD_NOT_FOUND") {
+        setPhase("expired");
+        return;
+      }
+      if (msg === "CONVERSATION_CLOSED" || msg === "CONVERSATION_NOT_FOUND") {
+        setPhase("closed");
+        return;
+      }
+      if (msg === "UNAUTHORIZED") {
+        setPhase("unauthorized");
+        return;
+      }
       console.error("refresh chat failed", e);
       setPhase("reconnecting");
     }
-  }, [chatId, dashboardId]);
+  }, [chatId, dashboardId, fetchVisitorChat]);
 
   useEffect(() => {
     void refresh();
