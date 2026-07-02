@@ -361,7 +361,7 @@ async function requireVisitorSession(dashboardId: string, chatId: string) {
 
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
-    .select("dashboard_id, expires_at, status")
+    .select("dashboard_id, expires_at, status, company_name")
     .eq("dashboard_id", dashboardId)
     .maybeSingle();
   if (!dashboard) throw new Error("DASHBOARD_EXPIRED");
