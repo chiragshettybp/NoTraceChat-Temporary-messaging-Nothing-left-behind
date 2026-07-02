@@ -1,8 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  Clock, Copy, QrCode, Search, Settings2, X, Send, Trash2, ShieldAlert,
+  AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
   MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu,
 } from "lucide-react";
 import QRCode from "qrcode";
@@ -27,6 +28,12 @@ import {
   closeConversation, endDashboard, markConversationRead, getMyDashboardId,
   listHostConversations, listHostMessages,
 } from "@/lib/dashboards.functions";
+import {
+  createTypingSignal,
+  isTerminalSendError,
+  sendWithRetry,
+  type ConnState,
+} from "@/lib/chat-transport";
 
 type Convo = {
   id: string;
