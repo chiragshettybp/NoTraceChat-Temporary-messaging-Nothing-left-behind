@@ -15,24 +15,36 @@ export function AttachmentPreview({
   mine?: boolean;
   dashboardId: string;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [viewUrl, setViewUrl] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const signDownload = useServerFn(signChatFileDownload);
 
   useEffect(() => {
     if (!message.attachment_path) {
-      setUrl(null);
+      setViewUrl(null);
+      setDownloadUrl(null);
       return;
     }
 
     let alive = true;
     setLoading(true);
-    signDownload({ data: { dashboardId, path: message.attachment_path } })
-      .then(({ signedUrl }) => {
-        if (alive) setUrl(signedUrl ?? null);
+    signDownload({
+      data: {
+        dashboardId,
+        path: message.attachment_path,
+        fileName: message.attachment_name ?? undefined,
+      },
+    })
+      .then((res) => {
+        if (!alive) return;
+        setViewUrl(res.signedUrl ?? null);
+        setDownloadUrl((res as { downloadUrl?: string | null }).downloadUrl ?? res.signedUrl ?? null);
       })
       .catch(() => {
-        if (alive) setUrl(null);
+        if (!alive) return;
+        setViewUrl(null);
+        setDownloadUrl(null);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -41,7 +53,7 @@ export function AttachmentPreview({
     return () => {
       alive = false;
     };
-  }, [message.attachment_path, dashboardId, signDownload]);
+  }, [message.attachment_path, message.attachment_name, dashboardId, signDownload]);
 
   if (!hasAttachment(message)) return null;
 
@@ -50,20 +62,20 @@ export function AttachmentPreview({
 
   return (
     <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/10">
-      {image && url && (
-        <a href={url} target="_blank" rel="noreferrer" className="block">
-          <img src={url} alt={name} className="max-h-56 w-full object-cover" loading="lazy" />
+      {image && viewUrl && (
+        <a href={viewUrl} target="_blank" rel="noreferrer" className="block">
+          <img src={viewUrl} alt={name} className="max-h-56 w-full object-cover" loading="lazy" />
         </a>
       )}
       <a
-        href={url ?? undefined}
+        href={downloadUrl ?? undefined}
         target="_blank"
         rel="noreferrer"
         download={name}
         className={cn(
           "flex items-center gap-2 px-3 py-2 text-xs transition-colors",
           mine ? "text-primary-foreground/85 hover:text-primary-foreground" : "text-foreground/85 hover:text-foreground",
-          !url && "pointer-events-none opacity-70",
+          !downloadUrl && "pointer-events-none opacity-70",
         )}
       >
         {loading ? (
