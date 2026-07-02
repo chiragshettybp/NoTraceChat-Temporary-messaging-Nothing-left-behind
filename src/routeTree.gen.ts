@@ -29,6 +29,8 @@ import { Route as OnlyadminIpManagementRouteImport } from './routes/onlyadmin/ip
 import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
 import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
 import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
+import { Route as OnlyadminAnalyticsRouteImport } from './routes/onlyadmin/analytics'
+import { Route as OnlyadminActivityRouteImport } from './routes/onlyadmin/activity'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
@@ -133,6 +135,16 @@ const OnlyadminConversationsRoute = OnlyadminConversationsRouteImport.update({
   path: '/conversations',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminAnalyticsRoute = OnlyadminAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminActivityRoute = OnlyadminActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const CDashboardIdRoute = CDashboardIdRouteImport.update({
   id: '/c/$dashboardId',
   path: '/c/$dashboardId',
@@ -163,6 +175,8 @@ export interface FileRoutesByFullPath {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/activity': typeof OnlyadminActivityRoute
+  '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -187,6 +201,8 @@ export interface FileRoutesByTo {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/activity': typeof OnlyadminActivityRoute
+  '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -213,6 +229,8 @@ export interface FileRoutesById {
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
+  '/onlyadmin/activity': typeof OnlyadminActivityRoute
+  '/onlyadmin/analytics': typeof OnlyadminAnalyticsRoute
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/files': typeof OnlyadminFilesRoute
@@ -240,6 +258,8 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/activity'
+    | '/onlyadmin/analytics'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -264,6 +284,8 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/activity'
+    | '/onlyadmin/analytics'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -289,6 +311,8 @@ export interface FileRouteTypes {
     | '/ui'
     | '/unlock'
     | '/c/$dashboardId'
+    | '/onlyadmin/activity'
+    | '/onlyadmin/analytics'
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/files'
@@ -460,6 +484,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminConversationsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/analytics': {
+      id: '/onlyadmin/analytics'
+      path: '/analytics'
+      fullPath: '/onlyadmin/analytics'
+      preLoaderRoute: typeof OnlyadminAnalyticsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/activity': {
+      id: '/onlyadmin/activity'
+      path: '/activity'
+      fullPath: '/onlyadmin/activity'
+      preLoaderRoute: typeof OnlyadminActivityRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/c/$dashboardId': {
       id: '/c/$dashboardId'
       path: '/c/$dashboardId'
@@ -485,6 +523,8 @@ declare module '@tanstack/react-router' {
 }
 
 interface OnlyadminRouteRouteChildren {
+  OnlyadminActivityRoute: typeof OnlyadminActivityRoute
+  OnlyadminAnalyticsRoute: typeof OnlyadminAnalyticsRoute
   OnlyadminConversationsRoute: typeof OnlyadminConversationsRoute
   OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
   OnlyadminFilesRoute: typeof OnlyadminFilesRoute
@@ -496,6 +536,8 @@ interface OnlyadminRouteRouteChildren {
 }
 
 const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
+  OnlyadminActivityRoute: OnlyadminActivityRoute,
+  OnlyadminAnalyticsRoute: OnlyadminAnalyticsRoute,
   OnlyadminConversationsRoute: OnlyadminConversationsRoute,
   OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
   OnlyadminFilesRoute: OnlyadminFilesRoute,

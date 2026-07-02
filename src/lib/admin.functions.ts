@@ -1071,3 +1071,90 @@ export const adminUpdateRateLimits = createServerFn({ method: "POST" })
     });
     return { ok: true as const, row };
   });
+
+// ============ Phase F: Analytics & Activity ============
+
+export const adminAnalytics = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({ days: z.number().int().min(1).max(90).optional().default(14) })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const since = new Date(Date.now() - data.days * 86_400_000).toISOString();
+
+    const [dashRes, convRes, msgRes] = await Promise.all([
+      supabaseAdmin.from("dashboards").select("created_at").gte("created_at", since),
+      supabaseAdmin.from("conversations").select("created_at, closed_at").gte("created_at", since),
+      supabaseAdmin.from("messages").select("created_at, attachment_size").gte("created_at", since),
+    ]);
+
+    const bucket = (iso: string) => iso.slice(0, 10);
+    const series = new Map<
+      string,
+      { day: string; dashboards: number; conversations: number; messages: number; bytes: number }
+    >();
+    for (let i = 0; i < data.days; i++) {
+      const d = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
+      series.set(d, { day: d, dashboards: 0, conversations: 0, messages: 0, bytes: 0 });
+    }
+    (dashRes.data ?? []).forEach((r) => {
+      const k = bucket(r.created_at);
+      const s = series.get(k);
+      if (s) s.dashboards++;
+    });
+    (convRes.data ?? []).forEach((r) => {
+      const k = bucket(r.created_at);
+      const s = series.get(k);
+      if (s) s.conversations++;
+    });
+    (msgRes.data ?? []).forEach((r) => {
+      const k = bucket(r.created_at);
+      const s = series.get(k);
+      if (s) {
+        s.messages++;
+        s.bytes += r.attachment_size ?? 0;
+      }
+    });
+
+    const rows = Array.from(series.values()).sort((a, b) => (a.day < b.day ? -1 : 1));
+
+    const totals = {
+      dashboards: (dashRes.data ?? []).length,
+      conversations: (convRes.data ?? []).length,
+      messages: (msgRes.data ?? []).length,
+      bytes: (msgRes.data ?? []).reduce((n, r) => n + (r.attachment_size ?? 0), 0),
+      closedConversations: (convRes.data ?? []).filter((r) => r.closed_at).length,
+    };
+
+    return { ok: true as const, series: rows, totals, days: data.days };
+  });
+
+export const adminListAuditLog = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(64).optional().default(""),
+        action: z.string().trim().max(64).optional().default(""),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+    let q = supabaseAdmin.from("admin_audit_log").select("*", { count: "exact" });
+    if (data.q) q = q.or(`admin_email.ilike.%${data.q}%,target_id.ilike.%${data.q}%,ip.ilike.%${data.q}%`);
+    if (data.action) q = q.eq("action", data.action);
+    const { data: rows, count, error } = await q.order("created_at", { ascending: false }).range(from, to);
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], count: count ?? 0 };
+  });
