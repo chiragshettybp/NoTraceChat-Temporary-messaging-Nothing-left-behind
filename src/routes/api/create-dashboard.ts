@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useSession } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -81,6 +80,7 @@ export const Route = createFileRoute("/api/create-dashboard")({
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { getSessionConfig } = await import("@/lib/session.server");
+          const { useSession } = await import("@tanstack/react-start/server");
 
           let dashboardId = "";
           let publicChatCode = "";
