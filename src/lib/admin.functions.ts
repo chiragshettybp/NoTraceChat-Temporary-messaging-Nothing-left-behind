@@ -386,7 +386,7 @@ export const adminForceExpireDashboard = createServerFn({ method: "POST" })
     // Close active conversations for this dashboard.
     await supabaseAdmin
       .from("conversations")
-      .update({ status: "closed", closed_at: nowIso, closed_by: "admin" })
+      .update({ status: "closed", closed_at: nowIso })
       .eq("dashboard_id", data.id)
       .eq("status", "active");
 
