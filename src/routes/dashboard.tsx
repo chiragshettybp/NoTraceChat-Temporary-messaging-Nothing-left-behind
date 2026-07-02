@@ -750,7 +750,7 @@ function SettingsAndEnd({
   };
 
   const doEnd = async () => {
-    if (!/^\d{6}$/.test(pin)) return;
+    if (!/^\d{8}$/.test(pin)) return;
     setEnding(true);
     setEndErr(null);
     try {
