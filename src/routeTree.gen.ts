@@ -23,6 +23,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
 import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
+import { Route as ApiPublicHooksCleanupExpiredRouteImport } from './routes/api/public/hooks/cleanup-expired'
 
 const UnlockRoute = UnlockRouteImport.update({
   id: '/unlock',
@@ -94,6 +95,12 @@ const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
   path: '/api/public/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksCleanupExpiredRoute =
+  ApiPublicHooksCleanupExpiredRouteImport.update({
+    id: '/api/public/hooks/cleanup-expired',
+    path: '/api/public/hooks/cleanup-expired',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
+  '/api/public/hooks/cleanup-expired': typeof ApiPublicHooksCleanupExpiredRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -126,6 +134,7 @@ export interface FileRoutesByTo {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
+  '/api/public/hooks/cleanup-expired': typeof ApiPublicHooksCleanupExpiredRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -143,6 +152,7 @@ export interface FileRoutesById {
   '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
+  '/api/public/hooks/cleanup-expired': typeof ApiPublicHooksCleanupExpiredRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
+    | '/api/public/hooks/cleanup-expired'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
+    | '/api/public/hooks/cleanup-expired'
   id:
     | '__root__'
     | '/'
@@ -193,6 +205,7 @@ export interface FileRouteTypes {
     | '/c/$dashboardId'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
+    | '/api/public/hooks/cleanup-expired'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -209,6 +222,7 @@ export interface RootRouteChildren {
   UnlockRoute: typeof UnlockRoute
   CDashboardIdRoute: typeof CDashboardIdRouteWithChildren
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
+  ApiPublicHooksCleanupExpiredRoute: typeof ApiPublicHooksCleanupExpiredRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -311,6 +325,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/cleanup-expired': {
+      id: '/api/public/hooks/cleanup-expired'
+      path: '/api/public/hooks/cleanup-expired'
+      fullPath: '/api/public/hooks/cleanup-expired'
+      preLoaderRoute: typeof ApiPublicHooksCleanupExpiredRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -340,6 +361,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnlockRoute: UnlockRoute,
   CDashboardIdRoute: CDashboardIdRouteWithChildren,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
+  ApiPublicHooksCleanupExpiredRoute: ApiPublicHooksCleanupExpiredRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
