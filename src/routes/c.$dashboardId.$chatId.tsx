@@ -117,7 +117,7 @@ function VisitorChatPage() {
       .channel(`chat:${chatId}`)
       .on("broadcast", { event: "msg" }, ({ payload }) => {
         const m = payload as Msg;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setMessages((prev) => upsertMsg(prev, m));
         if (m.sender === "host") setPhase("active");
       })
       .on("broadcast", { event: "convo-closed" }, () => setPhase("closed"))
