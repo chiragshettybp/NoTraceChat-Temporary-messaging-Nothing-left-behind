@@ -652,6 +652,10 @@ export const markConversationRead = createServerFn({ method: "POST" })
       .update({ unread_host: 0 })
       .eq("id", data.conversationId)
       .eq("dashboard_id", data.dashboardId);
+    await broadcast(`dash:${data.dashboardId}`, "convo-update", {
+      id: data.conversationId,
+      unread_host: 0,
+    });
     return { ok: true };
   });
 
@@ -669,6 +673,10 @@ export const closeConversation = createServerFn({ method: "POST" })
       .update({ status: "closed", closed_at: new Date().toISOString() })
       .eq("id", data.conversationId)
       .eq("dashboard_id", data.dashboardId);
+    await Promise.all([
+      broadcast(`chat:${data.conversationId}`, "convo-closed", { id: data.conversationId }),
+      broadcast(`dash:${data.dashboardId}`, "convo-deleted", { id: data.conversationId }),
+    ]);
     await supabaseAdmin
       .from("conversations")
       .delete()
@@ -694,6 +702,16 @@ export const endDashboard = createServerFn({ method: "POST" })
     const candidate = await hashPin(data.pin, full.pin_salt);
     if (candidate !== full.pin_hash) throw new Error("Incorrect PIN");
 
+    // Notify open chat tabs before deletion cascades everything.
+    const { data: convos } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .eq("dashboard_id", data.dashboardId);
+    await broadcast(`dash:${data.dashboardId}`, "dashboard-ended", {});
+    await Promise.all(
+      (convos ?? []).map((c) => broadcast(`chat:${c.id}`, "dashboard-ended", {})),
+    );
+
     await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.dashboardId);
 
     const { useSession } = await import("@tanstack/react-start/server");
@@ -701,6 +719,41 @@ export const endDashboard = createServerFn({ method: "POST" })
     const session = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
     await session.clear();
     return { ok: true };
+  });
+
+// ============================================================================
+// Session-gated reads (replace direct browser SELECTs on messages/conversations)
+// ============================================================================
+
+export const listHostConversations = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const { data: rows } = await supabaseAdmin
+      .from("conversations")
+      .select("id, anon_number, status, unread_host, last_activity, created_at")
+      .eq("dashboard_id", data.dashboardId)
+      .order("last_activity", { ascending: false })
+      .limit(500);
+    return { conversations: rows ?? [] };
+  });
+
+const listMsgsSchema = z.object({
+  dashboardId: z.string(),
+  conversationId: z.string().uuid(),
+});
+export const listHostMessages = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => listMsgsSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const { data: rows } = await supabaseAdmin
+      .from("messages")
+      .select("id, conversation_id, sender, body, created_at")
+      .eq("dashboard_id", data.dashboardId)
+      .eq("conversation_id", data.conversationId)
+      .order("created_at", { ascending: true })
+      .limit(500);
+    return { messages: rows ?? [] };
   });
 
 const verifySchema = z.object({
