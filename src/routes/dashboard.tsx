@@ -173,7 +173,7 @@ function DashboardPage() {
       </PageShell>
     );
   }
-  if (!meta) {
+  if (!meta || !dashboardId) {
     return (
       <PageShell>
         <div className="flex min-h-[60vh] items-center justify-center">
