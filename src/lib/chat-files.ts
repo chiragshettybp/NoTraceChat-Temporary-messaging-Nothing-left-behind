@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { signChatFileUpload } from "@/lib/dashboards.functions";
 
 export const CHAT_FILES_BUCKET = "chat-files";
 export const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
@@ -27,11 +28,6 @@ export function formatBytes(bytes?: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function safeFileName(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(0, 90);
-  return cleaned || "file";
-}
-
 export async function uploadChatFile({
   dashboardId,
   conversationId,
@@ -47,12 +43,25 @@ export async function uploadChatFile({
     throw new Error("FILE_TOO_LARGE");
   }
 
-  const path = `${dashboardId}/${conversationId}/${sender}/${Date.now()}-${crypto.randomUUID()}-${safeFileName(file.name)}`;
-  const { error } = await supabase.storage.from(CHAT_FILES_BUCKET).upload(path, file, {
-    cacheControl: "3600",
-    contentType: file.type || "application/octet-stream",
-    upsert: false,
+  // Ask the server for a scoped, session-validated signed upload URL. The
+  // bucket is private; the anon client cannot upload directly.
+  const { path, token } = await signChatFileUpload({
+    data: {
+      dashboardId,
+      chatId: conversationId,
+      sender,
+      fileName: file.name,
+      contentType: file.type || "application/octet-stream",
+      size: file.size,
+    },
   });
+
+  const { error } = await supabase.storage
+    .from(CHAT_FILES_BUCKET)
+    .uploadToSignedUrl(path, token, file, {
+      contentType: file.type || "application/octet-stream",
+      upsert: false,
+    });
 
   if (error) throw error;
 
