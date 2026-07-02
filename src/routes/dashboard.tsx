@@ -954,7 +954,7 @@ function ConversationPanel({
                       mine ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
                     )}>
                       {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
-                      <AttachmentPreview message={m} mine={mine} />
+                      <AttachmentPreview message={m} mine={mine} dashboardId={dashboardId} />
                       <div className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
                         {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </div>
