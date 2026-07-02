@@ -94,6 +94,7 @@ function VisitorChatPage() {
   const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
   const [anonNumber, setAnonNumber] = useState<number | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [companyName, setCompanyName] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [conn, setConn] = useState<ConnState>(
