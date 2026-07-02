@@ -20,6 +20,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardDashboardIdRouteImport } from './routes/dashboard.$dashboardId'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
+import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 
 const UnlockRoute = UnlockRouteImport.update({
   id: '/unlock',
@@ -76,6 +77,11 @@ const CDashboardIdRoute = CDashboardIdRouteImport.update({
   path: '/c/$dashboardId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CDashboardIdChatIdRoute = CDashboardIdChatIdRouteImport.update({
+  id: '/$chatId',
+  path: '/$chatId',
+  getParentRoute: () => CDashboardIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -87,8 +93,9 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/c/$dashboardId': typeof CDashboardIdRoute
+  '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
+  '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -100,8 +107,9 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/c/$dashboardId': typeof CDashboardIdRoute
+  '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
+  '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -114,8 +122,9 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/ui': typeof UiRoute
   '/unlock': typeof UnlockRoute
-  '/c/$dashboardId': typeof CDashboardIdRoute
+  '/c/$dashboardId': typeof CDashboardIdRouteWithChildren
   '/dashboard/$dashboardId': typeof DashboardDashboardIdRoute
+  '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/dashboard/$dashboardId'
+    | '/c/$dashboardId/$chatId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/dashboard/$dashboardId'
+    | '/c/$dashboardId/$chatId'
   id:
     | '__root__'
     | '/'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/c/$dashboardId'
     | '/dashboard/$dashboardId'
+    | '/c/$dashboardId/$chatId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -169,7 +181,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   UiRoute: typeof UiRoute
   UnlockRoute: typeof UnlockRoute
-  CDashboardIdRoute: typeof CDashboardIdRoute
+  CDashboardIdRoute: typeof CDashboardIdRouteWithChildren
   DashboardDashboardIdRoute: typeof DashboardDashboardIdRoute
 }
 
@@ -252,8 +264,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CDashboardIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/c/$dashboardId/$chatId': {
+      id: '/c/$dashboardId/$chatId'
+      path: '/$chatId'
+      fullPath: '/c/$dashboardId/$chatId'
+      preLoaderRoute: typeof CDashboardIdChatIdRouteImport
+      parentRoute: typeof CDashboardIdRoute
+    }
   }
 }
+
+interface CDashboardIdRouteChildren {
+  CDashboardIdChatIdRoute: typeof CDashboardIdChatIdRoute
+}
+
+const CDashboardIdRouteChildren: CDashboardIdRouteChildren = {
+  CDashboardIdChatIdRoute: CDashboardIdChatIdRoute,
+}
+
+const CDashboardIdRouteWithChildren = CDashboardIdRoute._addFileChildren(
+  CDashboardIdRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -265,7 +296,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   UiRoute: UiRoute,
   UnlockRoute: UnlockRoute,
-  CDashboardIdRoute: CDashboardIdRoute,
+  CDashboardIdRoute: CDashboardIdRouteWithChildren,
   DashboardDashboardIdRoute: DashboardDashboardIdRoute,
 }
 export const routeTree = rootRouteImport
