@@ -642,7 +642,8 @@ function MessageRow({
               : "border border-border/50 bg-card/50 rounded-bl-sm"
           }`}
         >
-          <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>
+          {m.body && <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>}
+          <AttachmentPreview message={m} mine={mine} />
           <div
             className={`mt-1 text-[10px] ${
               mine ? "text-primary-foreground/70" : "text-muted-foreground"
