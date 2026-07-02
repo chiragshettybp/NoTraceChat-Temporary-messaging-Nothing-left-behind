@@ -564,6 +564,23 @@ export const updateDashboardSettings = createServerFn({ method: "POST" })
     return { settings: merged };
   });
 
+const companyNameSchema = z.object({
+  dashboardId: z.string(),
+  companyName: z.string().trim().max(80).nullable(),
+});
+export const updateCompanyName = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => companyNameSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const next = data.companyName && data.companyName.length > 0 ? data.companyName : null;
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({ company_name: next })
+      .eq("dashboard_id", data.dashboardId);
+    if (error) throw new Error("Failed to save company name");
+    return { companyName: next };
+  });
+
 const sendMsgSchema = z.object({
   dashboardId: z.string(),
   conversationId: z.string().uuid(),
