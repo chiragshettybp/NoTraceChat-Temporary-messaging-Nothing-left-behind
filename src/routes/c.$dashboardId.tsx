@@ -77,11 +77,12 @@ function VisitorEntryPage() {
       });
     }, 900);
     try {
-      // 1. Validate dashboard is active + not expired
+      // 1. Validate dashboard is active + not expired.
+      // The param may be either the internal dashboard_id or the 6-char public_chat_code.
       const { data: dashboard, error: dErr } = await supabase
         .from("dashboards")
         .select("dashboard_id, expires_at, status, chat_count")
-        .eq("dashboard_id", dashboardId)
+        .or(`dashboard_id.eq.${dashboardId},public_chat_code.eq.${dashboardId.toUpperCase()}`)
         .maybeSingle();
       if (dErr) throw dErr;
       if (!dashboard) {
@@ -92,6 +93,7 @@ function VisitorEntryPage() {
         navigate({ to: "/expired" });
         return;
       }
+      const realDashboardId = dashboard.dashboard_id;
 
       // 2. Get next anon_number (retry on unique conflict)
       let chatId: string | null = null;
