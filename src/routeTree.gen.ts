@@ -22,6 +22,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
+import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
 import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
 import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
 import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
@@ -94,6 +95,11 @@ const OnlyadminIndexRoute = OnlyadminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
+const OnlyadminMessagesRoute = OnlyadminMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
 const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -162,6 +169,7 @@ export interface FileRoutesByTo {
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/onlyadmin/conversations': typeof OnlyadminConversationsRoute
   '/onlyadmin/dashboards': typeof OnlyadminDashboardsRoute
   '/onlyadmin/login': typeof OnlyadminLoginRoute
+  '/onlyadmin/messages': typeof OnlyadminMessagesRoute
   '/onlyadmin/': typeof OnlyadminIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/c/$dashboardId/$chatId': typeof CDashboardIdChatIdRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
+    | '/onlyadmin/messages'
     | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
+    | '/onlyadmin/messages'
     | '/onlyadmin'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -248,6 +259,7 @@ export interface FileRouteTypes {
     | '/onlyadmin/conversations'
     | '/onlyadmin/dashboards'
     | '/onlyadmin/login'
+    | '/onlyadmin/messages'
     | '/onlyadmin/'
     | '/api/public/health'
     | '/c/$dashboardId/$chatId'
@@ -363,6 +375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminIndexRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
+    '/onlyadmin/messages': {
+      id: '/onlyadmin/messages'
+      path: '/messages'
+      fullPath: '/onlyadmin/messages'
+      preLoaderRoute: typeof OnlyadminMessagesRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
     '/onlyadmin/login': {
       id: '/onlyadmin/login'
       path: '/login'
@@ -412,6 +431,7 @@ interface OnlyadminRouteRouteChildren {
   OnlyadminConversationsRoute: typeof OnlyadminConversationsRoute
   OnlyadminDashboardsRoute: typeof OnlyadminDashboardsRoute
   OnlyadminLoginRoute: typeof OnlyadminLoginRoute
+  OnlyadminMessagesRoute: typeof OnlyadminMessagesRoute
   OnlyadminIndexRoute: typeof OnlyadminIndexRoute
 }
 
@@ -419,6 +439,7 @@ const OnlyadminRouteRouteChildren: OnlyadminRouteRouteChildren = {
   OnlyadminConversationsRoute: OnlyadminConversationsRoute,
   OnlyadminDashboardsRoute: OnlyadminDashboardsRoute,
   OnlyadminLoginRoute: OnlyadminLoginRoute,
+  OnlyadminMessagesRoute: OnlyadminMessagesRoute,
   OnlyadminIndexRoute: OnlyadminIndexRoute,
 }
 
