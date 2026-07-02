@@ -146,10 +146,21 @@ function VisitorChatPage() {
     const text = body.trim();
     if (!text || sending || phase === "closed" || phase === "expired") return;
     setSending(true);
+    const clientId = crypto.randomUUID();
+    const optimistic: Msg = {
+      id: clientId,
+      sender: "visitor",
+      body: text,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => upsertMsg(prev, optimistic));
+    setBody("");
     try {
-      await sendMsg({ data: { dashboardId, chatId, body: text } });
-      setBody("");
+      await sendMsg({ data: { dashboardId, chatId, body: text, clientId } });
     } catch (e) {
+      // Roll back optimistic entry on failure.
+      setMessages((prev) => prev.filter((x) => x.id !== clientId));
+      setBody(text);
       const msg = e instanceof Error ? e.message : "";
       if (msg === "CONVERSATION_CLOSED") setPhase("closed");
       else if (msg === "DASHBOARD_EXPIRED") setPhase("expired");
