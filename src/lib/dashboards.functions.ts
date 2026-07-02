@@ -346,7 +346,7 @@ export const startVisitorChat = createServerFn({ method: "POST" })
       created_at: now.toISOString(),
     });
 
-    return { dashboardId: dashboard.dashboard_id, chatId: created.id };
+    return { dashboardId: dashboard.dashboard_id, chatId: created.id, companyName: dashboard.company_name ?? null };
   });
 
 // Visitor session guard: returns dashboard + conversation for a given chat id
