@@ -537,7 +537,11 @@ function DashboardPage() {
                 onSend={(text, file) => doHostSend(selected.id, text, file)}
                 onRetry={retryHostMessage}
                 onTyping={sendHostTyping}
-                onClosed={() => setSelectedId(null)}
+                onClosed={() => {
+                  const id = selected.id;
+                  setSelectedId(null);
+                  setConversations((prev) => prev.filter((c) => c.id !== id));
+                }}
               />
             ) : (
               <EmptyCenter count={conversations.length} publicChatCode={meta.publicChatCode} />
@@ -750,7 +754,7 @@ function SettingsAndEnd({
   };
 
   const doEnd = async () => {
-    if (!/^\d{6}$/.test(pin)) return;
+    if (!/^\d{8}$/.test(pin)) return;
     setEnding(true);
     setEndErr(null);
     try {
@@ -792,9 +796,9 @@ function SettingsAndEnd({
               <p className="text-xs text-muted-foreground">
                 This deletes the dashboard and every conversation. Enter your PIN to confirm.
               </p>
-              <InputOTP maxLength={6} value={pin} onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 6))}>
+              <InputOTP maxLength={8} value={pin} onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 8))}>
                 <InputOTPGroup className="w-full justify-between gap-1.5">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                     <InputOTPSlot key={i} index={i} className="h-10 flex-1" />
                   ))}
                 </InputOTPGroup>
@@ -804,7 +808,7 @@ function SettingsAndEnd({
                 <Button size="sm" variant="ghost" className="flex-1" onClick={() => { setConfirmEnd(false); setPin(""); setEndErr(null); }} disabled={ending}>
                   Cancel
                 </Button>
-                <Button size="sm" variant="destructive" className="flex-1" onClick={doEnd} disabled={pin.length !== 6 || ending}>
+                <Button size="sm" variant="destructive" className="flex-1" onClick={doEnd} disabled={pin.length !== 8 || ending}>
                   {ending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm"}
                 </Button>
               </div>
@@ -890,10 +894,14 @@ function ConversationPanel({
   }
 
   async function doClose() {
+    // Optimistically remove from list & clear selection immediately so the UI
+    // reflects the closure even if realtime is delayed or the server call fails.
+    onClosed();
     try {
       await close({ data: { dashboardId, conversationId: convo.id } });
-      onClosed();
-    } catch { /* noop */ }
+    } catch (e) {
+      console.error("close conversation failed", e);
+    }
   }
 
   return (
