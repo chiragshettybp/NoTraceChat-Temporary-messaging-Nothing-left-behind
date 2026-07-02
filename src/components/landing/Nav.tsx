@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Menu, ShieldCheck, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Logo } from "./Logo";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -20,9 +21,7 @@ export function Nav() {
       <div className="w-full px-4 sm:px-6">
         <nav className="flex h-14 items-center justify-between">
           <Link to="/" className="flex items-center gap-2 press-scale">
-            <span className="ds-tile tint-indigo">
-              <ShieldCheck className="h-4 w-4 text-white" />
-            </span>
+            <Logo className="h-8 w-8" />
             <span className="ios-headline">NoTraceChat</span>
           </Link>
 
