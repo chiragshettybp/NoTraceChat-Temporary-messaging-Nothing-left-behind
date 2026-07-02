@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings,
-  closeConversation, endDashboard, markConversationRead,
+  closeConversation, endDashboard, markConversationRead, getMyDashboardId,
 } from "@/lib/dashboards.functions";
 
 type Convo = {
@@ -44,21 +44,23 @@ type Msg = {
 };
 type Meta = Awaited<ReturnType<typeof getHostDashboard>>;
 
-export const Route = createFileRoute("/dashboard/$dashboardId")({
+export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
       { title: "Dashboard — NoTraceChat" },
       { name: "robots", content: "noindex, nofollow" },
+      { name: "referrer", content: "no-referrer" },
     ],
   }),
   component: DashboardPage,
 });
 
 function DashboardPage() {
-  const { dashboardId } = Route.useParams();
   const router = useRouter();
+  const getMyId = useServerFn(getMyDashboardId);
   const getMeta = useServerFn(getHostDashboard);
 
+  const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Convo[]>([]);
@@ -67,8 +69,18 @@ function DashboardPage() {
   const [rtStatus, setRtStatus] = useState<"connecting" | "online" | "offline">("connecting");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Resolve dashboardId from the httpOnly session cookie — never from the URL.
+  useEffect(() => {
+    let alive = true;
+    getMyId()
+      .then((r) => { if (alive) setDashboardId(r.dashboardId); })
+      .catch(() => router.navigate({ to: "/unlock" }));
+    return () => { alive = false; };
+  }, [getMyId, router]);
+
   // Load metadata (session-gated)
   useEffect(() => {
+    if (!dashboardId) return;
     let alive = true;
     getMeta({ data: { dashboardId } })
       .then((m) => alive && setMeta(m))
@@ -85,7 +97,7 @@ function DashboardPage() {
 
   // Initial conversations fetch
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || !dashboardId) return;
     supabase
       .from("conversations")
       .select("id, anon_number, status, unread_host, last_activity, created_at")
@@ -96,7 +108,7 @@ function DashboardPage() {
 
   // Realtime: conversations + messages for this dashboard
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || !dashboardId) return;
     const channel = supabase
       .channel(`dash:${dashboardId}`)
       .on(
@@ -161,7 +173,7 @@ function DashboardPage() {
       </PageShell>
     );
   }
-  if (!meta) {
+  if (!meta || !dashboardId) {
     return (
       <PageShell>
         <div className="flex min-h-[60vh] items-center justify-center">

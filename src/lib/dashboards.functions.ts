@@ -154,6 +154,17 @@ export const createDashboard = createServerFn({ method: "POST" })
       throw new Error("Failed to create dashboard");
     }
 
+    // Establish host session immediately so the URL never needs to carry the capability.
+    const { useSession } = await import("@tanstack/react-start/server");
+    const { getSessionConfig } = await import("./session.server");
+    const remainingSec = Math.max(
+      1,
+      Math.floor((expiresAt.getTime() - now.getTime()) / 1000),
+    );
+    const sessionConfig = { ...getSessionConfig(), maxAge: remainingSec };
+    const session = await useSession<{ dashboardId: string; expiresAt: string }>(sessionConfig);
+    await session.update({ dashboardId, expiresAt: expiresAt.toISOString() });
+
     return { dashboardId, publicChatCode, expiresAt: expiresAt.toISOString() };
   });
 
@@ -678,3 +689,13 @@ export const verifyExpiredDashboard = createServerFn({ method: "POST" })
     return { status };
   });
 
+
+// Returns the dashboardId held in the host's httpOnly session cookie.
+// Keeps the capability off the URL — the browser only knows /dashboard.
+export const getMyDashboardId = createServerFn({ method: "POST" }).handler(async () => {
+  const { useSession } = await import("@tanstack/react-start/server");
+  const { getSessionConfig } = await import("./session.server");
+  const session = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+  if (!session.data?.dashboardId) throw new Error("UNAUTHORIZED");
+  return { dashboardId: session.data.dashboardId, expiresAt: session.data.expiresAt };
+});

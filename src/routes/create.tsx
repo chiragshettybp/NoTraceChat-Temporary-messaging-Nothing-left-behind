@@ -64,7 +64,7 @@ function CreateDashboardPage() {
     setSubmitting(true);
     try {
       const res = await create({ data: { pin, durationSeconds: duration } });
-      await router.navigate({ to: "/dashboard/$dashboardId", params: { dashboardId: res.dashboardId } });
+      await router.navigate({ to: "/dashboard" });
     } catch (err) {
       console.error(err);
       const msg = err instanceof Error ? err.message : "";
