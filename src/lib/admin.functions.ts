@@ -285,6 +285,17 @@ async function requireAdminSession(): Promise<AdminContext | null> {
 async function requireAdminRole(requiredRole: AdminRole): Promise<AdminContext | null | { forbidden: true; requiredRole: AdminRole }> {
   const admin = await requireAdminSession();
   if (!admin) return null;
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("has_admin_role", {
+      _admin_id: admin.adminId,
+      _role: requiredRole,
+    });
+    if (!error) return data === true ? admin : { forbidden: true, requiredRole };
+  } catch {
+    // If the role helper migration has not reached an environment yet, fall
+    // back to the freshly loaded DB role above instead of crashing the console.
+  }
   if (!hasAdminRole(admin, requiredRole)) return { forbidden: true, requiredRole };
   return admin;
 }
