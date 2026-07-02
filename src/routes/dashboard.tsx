@@ -49,16 +49,18 @@ export const Route = createFileRoute("/dashboard")({
     meta: [
       { title: "Dashboard — NoTraceChat" },
       { name: "robots", content: "noindex, nofollow" },
+      { name: "referrer", content: "no-referrer" },
     ],
   }),
   component: DashboardPage,
 });
 
 function DashboardPage() {
-  const { dashboardId } = Route.useParams();
   const router = useRouter();
+  const getMyId = useServerFn(getMyDashboardId);
   const getMeta = useServerFn(getHostDashboard);
 
+  const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Convo[]>([]);
@@ -67,8 +69,18 @@ function DashboardPage() {
   const [rtStatus, setRtStatus] = useState<"connecting" | "online" | "offline">("connecting");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Resolve dashboardId from the httpOnly session cookie — never from the URL.
+  useEffect(() => {
+    let alive = true;
+    getMyId()
+      .then((r) => { if (alive) setDashboardId(r.dashboardId); })
+      .catch(() => router.navigate({ to: "/unlock" }));
+    return () => { alive = false; };
+  }, [getMyId, router]);
+
   // Load metadata (session-gated)
   useEffect(() => {
+    if (!dashboardId) return;
     let alive = true;
     getMeta({ data: { dashboardId } })
       .then((m) => alive && setMeta(m))
