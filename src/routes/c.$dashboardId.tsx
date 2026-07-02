@@ -4,11 +4,10 @@ import { useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { broadcastOnce } from "@/lib/realtime-broadcast";
+import { startVisitorChat } from "@/lib/dashboards.functions";
 
 const VISITOR_CHATS_KEY = "ntc_visitor_chats";
-const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-z]{1,64}$/;
+const SAFE_CODE = /^[1-9A-HJ-NP-Za-km-zABCDEFGHJKLMNPQRSTUVWXYZ23456789]{1,64}$/;
 
 export const Route = createFileRoute("/c/$dashboardId")({
   head: () => ({
