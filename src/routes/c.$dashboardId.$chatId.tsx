@@ -626,11 +626,13 @@ function MessageRow({
   seen,
   failed,
   onRetry,
+  dashboardId,
 }: {
   m: Msg;
   seen: boolean;
   failed: boolean;
   onRetry: () => void;
+  dashboardId: string;
 }) {
   const mine = m.sender === "visitor";
   return (
