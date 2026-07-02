@@ -91,8 +91,13 @@ function DashboardPage() {
   const [conversations, setConversations] = useState<Convo[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [rtStatus, setRtStatus] = useState<"connecting" | "online" | "offline">("connecting");
+  const [rtStatus, setRtStatus] = useState<ConnState>("connecting");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
+  const [visitorOnline, setVisitorOnline] = useState(false);
+  const [visitorTyping, setVisitorTyping] = useState(false);
+  const chatChannelRef = useRef<RealtimeChannel | null>(null);
+  const visitorTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Resolve dashboardId from the httpOnly session cookie — never from the URL.
   useEffect(() => {
