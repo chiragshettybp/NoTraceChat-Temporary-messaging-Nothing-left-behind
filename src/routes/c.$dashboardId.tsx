@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Eye,
   Fingerprint,
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/c/$dashboardId")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: VisitorEntryPage,
+  component: VisitorRouteShell,
 });
 
 const PRIVACY_POINTS = [
@@ -57,6 +57,14 @@ const LOADING_MESSAGES = [
   "Preparing temporary session...",
   "Connecting to host...",
 ];
+
+function VisitorRouteShell() {
+  const isChatRoute = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/c/$dashboardId/$chatId"),
+  });
+
+  return isChatRoute ? <Outlet /> : <VisitorEntryPage />;
+}
 
 function VisitorEntryPage() {
   const { dashboardId } = Route.useParams();
