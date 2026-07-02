@@ -38,7 +38,10 @@ export const Route = createFileRoute("/api/public/health")({
           // pg_cron rows live in the cron schema; use an RPC or raw SQL via
           // the admin client. We use a lightweight SQL function to avoid
           // exposing cron internals via PostgREST.
-          const { data: cronData, error: cronErr } = await supabaseAdmin.rpc(
+          const { data: cronData, error: cronErr } = await (supabaseAdmin.rpc as unknown as (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => Promise<{ data: string | null; error: unknown }>)(
             "health_cron_last_run",
             { job_name: CRON_JOB_NAME },
           );
