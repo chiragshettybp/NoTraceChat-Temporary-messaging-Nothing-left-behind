@@ -370,6 +370,16 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
     );
     if (conversation.status !== "active") throw new Error("CONVERSATION_CLOSED");
 
+    // Rate limit: max 20 visitor messages per minute per conversation
+    const since = new Date(Date.now() - 60_000).toISOString();
+    const { count } = await supabaseAdmin
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", conversation.id)
+      .eq("sender", "visitor")
+      .gte("created_at", since);
+    if ((count ?? 0) >= 20) throw new Error("RATE_LIMITED");
+
     const { error } = await supabaseAdmin.from("messages").insert({
       conversation_id: conversation.id,
       dashboard_id: data.dashboardId,
@@ -377,6 +387,7 @@ export const sendVisitorMessage = createServerFn({ method: "POST" })
       body: data.body,
     });
     if (error) throw new Error("Failed to send message");
+
     const now = new Date().toISOString();
     // Fetch current unread and increment
     const { data: current } = await supabaseAdmin
