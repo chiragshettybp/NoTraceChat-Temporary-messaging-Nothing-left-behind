@@ -1,16 +1,18 @@
 import { Download, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { supabase } from "@/integrations/supabase/client";
-import { CHAT_FILES_BUCKET, formatBytes, hasAttachment, isImageAttachment, type ChatAttachment } from "@/lib/chat-files";
+import { formatBytes, hasAttachment, isImageAttachment, type ChatAttachment } from "@/lib/chat-files";
+import { signChatFileDownload } from "@/lib/dashboards.functions";
 import { cn } from "@/lib/utils";
 
 export function AttachmentPreview({
   message,
   mine,
+  dashboardId,
 }: {
   message: Partial<ChatAttachment>;
   mine?: boolean;
+  dashboardId: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -23,12 +25,12 @@ export function AttachmentPreview({
 
     let alive = true;
     setLoading(true);
-    supabase.storage
-      .from(CHAT_FILES_BUCKET)
-      .createSignedUrl(message.attachment_path, 60 * 60)
-      .then(({ data, error }) => {
-        if (!alive) return;
-        setUrl(error ? null : (data?.signedUrl ?? null));
+    signChatFileDownload({ data: { dashboardId, path: message.attachment_path } })
+      .then(({ signedUrl }) => {
+        if (alive) setUrl(signedUrl ?? null);
+      })
+      .catch(() => {
+        if (alive) setUrl(null);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -37,7 +39,7 @@ export function AttachmentPreview({
     return () => {
       alive = false;
     };
-  }, [message.attachment_path]);
+  }, [message.attachment_path, dashboardId]);
 
   if (!hasAttachment(message)) return null;
 
