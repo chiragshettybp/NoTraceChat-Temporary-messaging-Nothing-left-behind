@@ -385,10 +385,14 @@ const visitorParamsSchema = z.object({
 export const getVisitorChat = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => visitorParamsSchema.parse(input))
   .handler(async ({ data }) => {
-    const { supabaseAdmin, dashboard, conversation } = await requireVisitorSession(
-      data.dashboardId,
-      data.chatId,
-    );
+    let session;
+    try {
+      session = await requireVisitorSession(data.dashboardId, data.chatId);
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "UNKNOWN";
+      return { error: code as "UNAUTHORIZED" | "DASHBOARD_EXPIRED" | "CONVERSATION_CLOSED" } as const;
+    }
+    const { supabaseAdmin, dashboard, conversation } = session;
     const { data: messages } = await supabaseAdmin
       .from("messages")
       .select("id, sender, body, attachment_path, attachment_name, attachment_type, attachment_size, created_at")
@@ -404,8 +408,9 @@ export const getVisitorChat = createServerFn({ method: "POST" })
         status: conversation.status,
       },
       messages: messages ?? [],
-    };
+    } as const;
   });
+
 
 const sendVisitorSchema = z.object({
   dashboardId: z.string(),
