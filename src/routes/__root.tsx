@@ -109,22 +109,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "theme-color", content: "#0b0b0f" },
       { title: "NoTraceChat — Temporary, anonymous messaging" },
       { name: "description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
-      { property: "og:title", content: "NoTraceChat — Temporary, anonymous messaging" },
-      { property: "og:description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
+      { property: "og:site_name", content: "NoTraceChat" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "NoTraceChat — Temporary, anonymous messaging" },
-      { name: "twitter:description", content: "Create a temporary PIN-protected dashboard, share a chat link, and receive anonymous conversations. Everything is removed when the session ends." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/4327a5d8-2d45-461a-b435-9ef4890f10dc/id-preview-1a60adc1--60f0dca8-759f-4a43-8c29-5f0a24532505.lovable.app-1782995145463.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/4327a5d8-2d45-461a-b435-9ef4890f10dc/id-preview-1a60adc1--60f0dca8-759f-4a43-8c29-5f0a24532505.lovable.app-1782995145463.png" },
     ],
     links: [
+      { rel: "stylesheet", href: appCss },
+    ],
+    scripts: [
       {
-        rel: "stylesheet",
-        href: appCss,
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          name: "NoTraceChat",
+          url: "https://notracechat.lovable.app",
+          description:
+            "Temporary, anonymous messaging. Create a PIN-protected dashboard, share a link, and let the session disappear.",
+        }),
       },
     ],
   }),

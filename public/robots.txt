@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /create
+Disallow: /unlock
+Disallow: /join
+Disallow: /c/
+Disallow: /expired
+Disallow: /_serverFn/
+Disallow: /api/
+
+Sitemap: https://notracechat.lovable.app/sitemap.xml
