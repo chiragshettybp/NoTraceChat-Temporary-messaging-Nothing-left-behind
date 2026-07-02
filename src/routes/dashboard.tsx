@@ -396,6 +396,12 @@ function DashboardPage() {
                 dashboardId={dashboardId}
                 convo={selected}
                 messages={messages.filter((m) => m.conversation_id === selected.id)}
+                failedIds={failedIds}
+                visitorOnline={visitorOnline}
+                visitorTyping={visitorTyping}
+                onSend={(text) => void doHostSend(selected.id, text)}
+                onRetry={retryHostMessage}
+                onTyping={sendHostTyping}
                 onClosed={() => setSelectedId(null)}
               />
             ) : (
