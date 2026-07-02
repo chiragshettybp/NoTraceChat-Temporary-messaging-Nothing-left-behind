@@ -39,9 +39,9 @@ function LoginPage() {
         setBusy(false);
         return;
       }
-      // Refresh session probe, then go to overview.
-      await qc.invalidateQueries({ queryKey: ["admin", "me"] });
-      await adminMe();
+      // Prime the session probe cache so the layout guard doesn't bounce us back.
+      const me = await adminMe();
+      qc.setQueryData(["admin", "me"], me);
       navigate({ to: "/onlyadmin", replace: true });
     } catch (err) {
       console.error(err);
