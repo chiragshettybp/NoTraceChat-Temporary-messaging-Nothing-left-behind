@@ -5,6 +5,7 @@ import { ShieldCheck, Clock, EyeOff, Trash2, KeyRound, Eye, Loader2, AlertCircle
 import { PageShell } from "@/components/landing/PageShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
