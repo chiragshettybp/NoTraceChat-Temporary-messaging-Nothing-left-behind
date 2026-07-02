@@ -1,3 +1,5 @@
+// Server function registry marker — bump to force manifest regeneration on redeploy.
+// Rev: 2026-07-02
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
