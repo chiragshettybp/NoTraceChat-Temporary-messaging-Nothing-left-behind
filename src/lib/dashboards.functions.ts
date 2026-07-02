@@ -538,7 +538,7 @@ export const closeConversation = createServerFn({ method: "POST" })
 
 const endSchema = z.object({
   dashboardId: z.string(),
-  pin: z.string().regex(/^\d{6}$/),
+  pin: z.string().regex(/^\d{8}$/),
 });
 export const endDashboard = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => endSchema.parse(input))
