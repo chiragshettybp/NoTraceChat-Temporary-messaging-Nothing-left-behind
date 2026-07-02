@@ -616,6 +616,7 @@ function SidebarInner({
           {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : rtStatus === "reconnecting" ? "Reconnecting" : "Connecting"}
           <span className="ml-auto font-mono text-[10px] uppercase tracking-wider">{dashboardId.slice(0, 6)}…</span>
         </div>
+        <CompanyNameField meta={meta} setMeta={setMeta} dashboardId={dashboardId} />
         <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
         <ShareBlock code={meta.publicChatCode} />
       </div>
