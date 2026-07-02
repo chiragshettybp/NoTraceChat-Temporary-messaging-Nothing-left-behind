@@ -136,6 +136,13 @@ function VisitorChatPage() {
   const refresh = useCallback(async () => {
     try {
       const result = await fetchVisitorChat({ data: { dashboardId, chatId } });
+      if ("error" in result) {
+        if (result.error === "DASHBOARD_EXPIRED") setPhase("expired");
+        else if (result.error === "CONVERSATION_CLOSED") setPhase("closed");
+        else if (result.error === "UNAUTHORIZED") setPhase("unauthorized");
+        else setPhase("reconnecting");
+        return;
+      }
       const serverMsgs: Msg[] = (result.messages ?? []).map((r: any) => ({
         id: r.id,
         conversation_id: chatId,
@@ -155,6 +162,7 @@ function VisitorChatPage() {
         return;
       }
       setPhase(serverMsgs.some((m) => m.sender === "host") ? "active" : "waiting");
+
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e ?? "");
       if (msg === "DASHBOARD_EXPIRED" || msg === "DASHBOARD_NOT_FOUND") {
