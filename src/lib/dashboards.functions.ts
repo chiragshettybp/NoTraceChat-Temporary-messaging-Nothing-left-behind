@@ -857,3 +857,87 @@ export const getMyDashboardId = createServerFn({ method: "POST" }).handler(async
   if (!session.data?.dashboardId) throw new Error("UNAUTHORIZED");
   return { dashboardId: session.data.dashboardId, expiresAt: session.data.expiresAt };
 });
+
+// ============================================================================
+// Chat file storage — signed upload/download URLs.
+// The bucket is private; clients cannot read or write directly. Server validates
+// the caller's session (host or visitor) before minting a scoped signed URL.
+// ============================================================================
+
+const CHAT_FILES_BUCKET = "chat-files";
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function safeFileName(name: string): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(0, 90);
+  return cleaned || "file";
+}
+
+async function callerOwnsDashboard(dashboardId: string): Promise<{ role: "host" | "visitor"; chatId?: string } | null> {
+  const { useSession } = await import("@tanstack/react-start/server");
+  const { getSessionConfig, getVisitorSessionConfig } = await import("./session.server");
+  try {
+    const host = await useSession<{ dashboardId: string; expiresAt: string }>(getSessionConfig());
+    if (host.data?.dashboardId === dashboardId) return { role: "host" };
+  } catch {}
+  try {
+    const visitor = await useSession<{ chats: Record<string, string> }>(getVisitorSessionConfig());
+    const chatId = visitor.data?.chats?.[dashboardId];
+    if (chatId) return { role: "visitor", chatId };
+  } catch {}
+  return null;
+}
+
+const signUploadSchema = z.object({
+  dashboardId: z.string().min(1).max(64),
+  chatId: z.string().uuid(),
+  sender: z.enum(["host", "visitor"]),
+  fileName: z.string().min(1).max(255),
+  contentType: z.string().max(255).optional(),
+  size: z.number().int().nonnegative().max(MAX_FILE_BYTES),
+});
+
+export const signChatFileUpload = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => signUploadSchema.parse(input))
+  .handler(async ({ data }) => {
+    const caller = await callerOwnsDashboard(data.dashboardId);
+    if (!caller) throw new Error("UNAUTHORIZED");
+    if (caller.role !== data.sender) throw new Error("UNAUTHORIZED");
+    if (caller.role === "visitor" && caller.chatId !== data.chatId) throw new Error("UNAUTHORIZED");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const path = `${data.dashboardId}/${data.chatId}/${caller.role}/${Date.now()}-${crypto.randomUUID()}-${safeFileName(data.fileName)}`;
+    const { data: signed, error } = await supabaseAdmin.storage
+      .from(CHAT_FILES_BUCKET)
+      .createSignedUploadUrl(path);
+    if (error || !signed) throw new Error("UPLOAD_URL_FAILED");
+    return {
+      path,
+      token: signed.token,
+      signedUrl: signed.signedUrl,
+    };
+  });
+
+const signDownloadSchema = z.object({
+  dashboardId: z.string().min(1).max(64),
+  path: z.string().min(1).max(1024),
+});
+
+export const signChatFileDownload = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => signDownloadSchema.parse(input))
+  .handler(async ({ data }) => {
+    const caller = await callerOwnsDashboard(data.dashboardId);
+    if (!caller) throw new Error("UNAUTHORIZED");
+    // Path must live under the dashboard the caller owns.
+    if (!data.path.startsWith(`${data.dashboardId}/`)) throw new Error("UNAUTHORIZED");
+    // Visitors are further constrained to their own chat folder.
+    if (caller.role === "visitor" && !data.path.startsWith(`${data.dashboardId}/${caller.chatId}/`)) {
+      throw new Error("UNAUTHORIZED");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: signed, error } = await supabaseAdmin.storage
+      .from(CHAT_FILES_BUCKET)
+      .createSignedUrl(data.path, 60 * 60);
+    if (error || !signed) throw new Error("DOWNLOAD_URL_FAILED");
+    return { signedUrl: signed.signedUrl };
+  });
