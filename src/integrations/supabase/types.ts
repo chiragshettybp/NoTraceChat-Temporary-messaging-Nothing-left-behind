@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      conversations: {
+        Row: {
+          anon_number: number
+          closed_at: string | null
+          created_at: string
+          dashboard_id: string
+          id: string
+          last_activity: string
+          status: string
+          unread_host: number
+        }
+        Insert: {
+          anon_number: number
+          closed_at?: string | null
+          created_at?: string
+          dashboard_id: string
+          id?: string
+          last_activity?: string
+          status?: string
+          unread_host?: number
+        }
+        Update: {
+          anon_number?: number
+          closed_at?: string | null
+          created_at?: string
+          dashboard_id?: string
+          id?: string
+          last_activity?: string
+          status?: string
+          unread_host?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_dashboard_id_fkey"
+            columns: ["dashboard_id"]
+            isOneToOne: false
+            referencedRelation: "dashboards"
+            referencedColumns: ["dashboard_id"]
+          },
+        ]
+      }
       dashboards: {
         Row: {
           chat_count: number
@@ -64,6 +105,48 @@ export type Database = {
           unlock_locked_until?: string | null
         }
         Relationships: []
+      }
+      messages: {
+        Row: {
+          body: string
+          conversation_id: string
+          created_at: string
+          dashboard_id: string
+          id: string
+          sender: string
+        }
+        Insert: {
+          body: string
+          conversation_id: string
+          created_at?: string
+          dashboard_id: string
+          id?: string
+          sender: string
+        }
+        Update: {
+          body?: string
+          conversation_id?: string
+          created_at?: string
+          dashboard_id?: string
+          id?: string
+          sender?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_dashboard_id_fkey"
+            columns: ["dashboard_id"]
+            isOneToOne: false
+            referencedRelation: "dashboards"
+            referencedColumns: ["dashboard_id"]
+          },
+        ]
       }
     }
     Views: {
