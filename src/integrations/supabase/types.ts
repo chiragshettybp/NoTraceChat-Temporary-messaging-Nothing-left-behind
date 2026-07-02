@@ -58,6 +58,7 @@ export type Database = {
       dashboards: {
         Row: {
           chat_count: number
+          company_name: string | null
           created_at: string
           dashboard_id: string
           duration_seconds: number
@@ -74,6 +75,7 @@ export type Database = {
         }
         Insert: {
           chat_count?: number
+          company_name?: string | null
           created_at?: string
           dashboard_id: string
           duration_seconds: number
@@ -90,6 +92,7 @@ export type Database = {
         }
         Update: {
           chat_count?: number
+          company_name?: string | null
           created_at?: string
           dashboard_id?: string
           duration_seconds?: number

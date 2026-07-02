@@ -5,6 +5,7 @@ import { ShieldCheck, Clock, EyeOff, Trash2, KeyRound, Eye, Loader2, AlertCircle
 import { PageShell } from "@/components/landing/PageShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -47,6 +48,7 @@ function CreateDashboardPage() {
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [showPin, setShowPin] = useState(false);
+  const [companyName, setCompanyName] = useState("");
   const [duration, setDuration] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +66,7 @@ function CreateDashboardPage() {
     setSubmitting(true);
     try {
       const { dashboardId } = await createDashboard({
-        data: { pin, durationSeconds: duration },
+        data: { pin, durationSeconds: duration, companyName: companyName.trim() || null },
       });
 
       window.localStorage.setItem(HOST_DASHBOARD_KEY, dashboardId);
@@ -103,6 +105,20 @@ function CreateDashboardPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-8">
+              {/* Company name */}
+              <div className="space-y-2">
+                <Label htmlFor="company">Company name <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                <Input
+                  id="company"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value.slice(0, 80))}
+                  placeholder="e.g. Acme Inc."
+                  maxLength={80}
+                  autoComplete="organization"
+                />
+                <p className="text-xs text-muted-foreground">Shown to visitors instead of "host". You can change this later.</p>
+              </div>
+
               {/* PIN */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">

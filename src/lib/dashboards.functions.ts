@@ -87,6 +87,7 @@ const createSchema = z.object({
   durationSeconds: z.number().int().refine((v) => (ALLOWED_DURATIONS as readonly number[]).includes(v), {
     message: "Invalid session duration",
   }),
+  companyName: z.string().trim().max(80).optional().nullable(),
 });
 
 export const createDashboard = createServerFn({ method: "POST" })
@@ -127,6 +128,7 @@ export const createDashboard = createServerFn({ method: "POST" })
       public_chat_code: publicChatCode,
       duration_seconds: data.durationSeconds,
       expires_at: expiresAt.toISOString(),
+      company_name: data.companyName?.trim() ? data.companyName.trim() : null,
     });
 
 
@@ -278,7 +280,7 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     const codeUpper = data.codeOrId.toUpperCase();
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
-      .select("dashboard_id, expires_at, status, chat_count")
+      .select("dashboard_id, expires_at, status, chat_count, company_name")
       .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
       .maybeSingle();
 
@@ -344,7 +346,7 @@ export const startVisitorChat = createServerFn({ method: "POST" })
       created_at: now.toISOString(),
     });
 
-    return { dashboardId: dashboard.dashboard_id, chatId: created.id };
+    return { dashboardId: dashboard.dashboard_id, chatId: created.id, companyName: dashboard.company_name ?? null };
   });
 
 // Visitor session guard: returns dashboard + conversation for a given chat id
@@ -359,7 +361,7 @@ async function requireVisitorSession(dashboardId: string, chatId: string) {
 
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
-    .select("dashboard_id, expires_at, status")
+    .select("dashboard_id, expires_at, status, company_name")
     .eq("dashboard_id", dashboardId)
     .maybeSingle();
   if (!dashboard) throw new Error("DASHBOARD_EXPIRED");
@@ -402,6 +404,7 @@ export const getVisitorChat = createServerFn({ method: "POST" })
     return {
       dashboardId: dashboard.dashboard_id,
       expiresAt: dashboard.expires_at,
+      companyName: dashboard.company_name ?? null,
       conversation: {
         id: conversation.id,
         anonNumber: conversation.anon_number,
@@ -508,7 +511,7 @@ async function requireHostSession(dashboardId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
-    .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count")
+    .select("dashboard_id, expires_at, status, settings, public_chat_code, duration_seconds, created_at, chat_count, company_name")
     .eq("dashboard_id", dashboardId)
     .maybeSingle();
   if (!dashboard) throw new Error("EXPIRED");
@@ -536,6 +539,7 @@ export const getHostDashboard = createServerFn({ method: "POST" })
         durationSeconds: dashboard.duration_seconds,
         chatCount: dashboard.chat_count,
         settings: dashboard.settings as Record<string, boolean>,
+        companyName: dashboard.company_name ?? null,
       } as const;
     } catch (e) {
       const code = e instanceof Error ? e.message : "EXPIRED";
@@ -558,6 +562,23 @@ export const updateDashboardSettings = createServerFn({ method: "POST" })
       .eq("dashboard_id", data.dashboardId);
     if (error) throw new Error("Failed to save settings");
     return { settings: merged };
+  });
+
+const companyNameSchema = z.object({
+  dashboardId: z.string(),
+  companyName: z.string().trim().max(80).nullable(),
+});
+export const updateCompanyName = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => companyNameSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requireHostSession(data.dashboardId);
+    const next = data.companyName && data.companyName.length > 0 ? data.companyName : null;
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({ company_name: next })
+      .eq("dashboard_id", data.dashboardId);
+    if (error) throw new Error("Failed to save company name");
+    return { companyName: next };
   });
 
 const sendMsgSchema = z.object({
