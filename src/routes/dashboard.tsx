@@ -537,7 +537,11 @@ function DashboardPage() {
                 onSend={(text, file) => doHostSend(selected.id, text, file)}
                 onRetry={retryHostMessage}
                 onTyping={sendHostTyping}
-                onClosed={() => setSelectedId(null)}
+                onClosed={() => {
+                  const id = selected.id;
+                  setSelectedId(null);
+                  setConversations((prev) => prev.filter((c) => c.id !== id));
+                }}
               />
             ) : (
               <EmptyCenter count={conversations.length} publicChatCode={meta.publicChatCode} />
