@@ -229,3 +229,267 @@ export const adminOverview = createServerFn({ method: "GET" }).handler(async () 
     generatedAt: new Date().toISOString(),
   };
 });
+
+// ============================================================================
+// Phase B — Dashboards Management
+// ============================================================================
+
+async function requireAdminSession() {
+  const { getAdminSession } = await import("./admin.server");
+  const session = await getAdminSession();
+  if (!session.data?.adminId) return null;
+  return { adminId: session.data.adminId, email: session.data.email ?? "" };
+}
+
+export const adminListDashboards = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        q: z.string().trim().max(64).optional().default(""),
+        status: z.enum(["all", "active", "expired", "revoked"]).optional().default("all"),
+        page: z.number().int().min(0).max(10_000).optional().default(0),
+        pageSize: z.number().int().min(1).max(100).optional().default(25),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const from = data.page * data.pageSize;
+    const to = from + data.pageSize - 1;
+
+    let query = supabaseAdmin
+      .from("dashboards")
+      .select(
+        "dashboard_id, company_name, public_chat_code, status, created_at, expires_at, last_activity, chat_count, duration_seconds, failed_unlock_attempts, unlock_locked_until",
+        { count: "exact" },
+      )
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (data.status !== "all") query = query.eq("status", data.status);
+    if (data.q) {
+      const q = data.q.replace(/[%_]/g, "");
+      query = query.or(
+        `dashboard_id.ilike.%${q}%,public_chat_code.ilike.%${q}%,company_name.ilike.%${q}%`,
+      );
+    }
+
+    const { data: rows, count, error } = await query;
+    if (error) return { ok: false as const, error: "QUERY_FAILED" };
+    return { ok: true as const, rows: rows ?? [], total: count ?? 0, page: data.page, pageSize: data.pageSize };
+  });
+
+export const adminGetDashboard = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: dash } = await supabaseAdmin
+      .from("dashboards")
+      .select(
+        "dashboard_id, company_name, public_chat_code, status, created_at, expires_at, last_activity, chat_count, duration_seconds, failed_unlock_attempts, unlock_locked_until, pin_algo",
+      )
+      .eq("dashboard_id", data.id)
+      .maybeSingle();
+
+    if (!dash) return { ok: false as const, error: "NOT_FOUND" };
+
+    const [convs, msgs, files] = await Promise.all([
+      supabaseAdmin.from("conversations").select("*", { count: "exact", head: true }).eq("dashboard_id", data.id),
+      supabaseAdmin.from("messages").select("*", { count: "exact", head: true }).eq("dashboard_id", data.id),
+      supabaseAdmin
+        .from("messages")
+        .select("*", { count: "exact", head: true })
+        .eq("dashboard_id", data.id)
+        .not("attachment_path", "is", null),
+    ]);
+
+    return {
+      ok: true as const,
+      dashboard: dash,
+      counts: {
+        conversations: convs.count ?? 0,
+        messages: msgs.count ?? 0,
+        files: files.count ?? 0,
+      },
+    };
+  });
+
+export const adminExtendDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        id: z.string().min(1).max(64),
+        minutes: z.number().int().min(5).max(60 * 24 * 30),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("dashboards")
+      .select("expires_at")
+      .eq("dashboard_id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    const base = Math.max(Date.now(), new Date(before.expires_at).getTime());
+    const nextExpires = new Date(base + data.minutes * 60_000).toISOString();
+
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({ expires_at: nextExpires, status: "active" })
+      .eq("dashboard_id", data.id);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+
+    await audit("dashboard.extend", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "dashboard",
+      targetId: data.id,
+      before: { expires_at: before.expires_at },
+      after: { expires_at: nextExpires },
+      metadata: { minutes: data.minutes },
+    });
+    return { ok: true as const, expiresAt: nextExpires };
+  });
+
+export const adminForceExpireDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: before } = await supabaseAdmin
+      .from("dashboards")
+      .select("status, expires_at")
+      .eq("dashboard_id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    const nowIso = new Date().toISOString();
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({ status: "revoked", expires_at: nowIso })
+      .eq("dashboard_id", data.id);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+
+    // Close active conversations for this dashboard.
+    await supabaseAdmin
+      .from("conversations")
+      .update({ status: "closed", closed_at: nowIso })
+      .eq("dashboard_id", data.id)
+      .eq("status", "active");
+
+    await audit("dashboard.force_expire", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "dashboard",
+      targetId: data.id,
+      before,
+      after: { status: "revoked", expires_at: nowIso },
+    });
+    return { ok: true as const };
+  });
+
+export const adminDeleteDashboard = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().min(1).max(64), confirm: z.literal(true) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Snapshot for audit
+    const { data: before } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id, company_name, status, created_at, expires_at, chat_count")
+      .eq("dashboard_id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false as const, error: "NOT_FOUND" };
+
+    // Best-effort remove chat files for this dashboard.
+    try {
+      const { data: fileMsgs } = await supabaseAdmin
+        .from("messages")
+        .select("attachment_path")
+        .eq("dashboard_id", data.id)
+        .not("attachment_path", "is", null);
+      const paths = (fileMsgs ?? []).map((m) => m.attachment_path!).filter(Boolean);
+      if (paths.length > 0) {
+        await supabaseAdmin.storage.from("chat-files").remove(paths);
+      }
+    } catch {
+      // ignore storage errors, DB cascade still proceeds
+    }
+
+    // Hard delete — messages/conversations cascade via FKs.
+    await supabaseAdmin.from("messages").delete().eq("dashboard_id", data.id);
+    await supabaseAdmin.from("conversations").delete().eq("dashboard_id", data.id);
+    const { error } = await supabaseAdmin.from("dashboards").delete().eq("dashboard_id", data.id);
+    if (error) return { ok: false as const, error: "DELETE_FAILED" };
+
+    await audit("dashboard.delete", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "dashboard",
+      targetId: data.id,
+      before,
+    });
+    return { ok: true as const };
+  });
+
+export const adminResetDashboardPin = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ id: z.string().min(1).max(64) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await requireAdminSession();
+    if (!admin) return { ok: false as const, error: "UNAUTHORIZED" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { hashAdminPin } = await import("./admin.server");
+
+    const { data: exists } = await supabaseAdmin
+      .from("dashboards")
+      .select("dashboard_id")
+      .eq("dashboard_id", data.id)
+      .maybeSingle();
+    if (!exists) return { ok: false as const, error: "NOT_FOUND" };
+
+    // Generate a fresh 8-digit PIN (matches host PIN length used in create flow).
+    const buf = new Uint8Array(4);
+    crypto.getRandomValues(buf);
+    const n = ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0;
+    const pin = String(n % 100_000_000).padStart(8, "0");
+
+    const { hash, salt, algo } = await hashAdminPin(pin);
+    const { error } = await supabaseAdmin
+      .from("dashboards")
+      .update({
+        pin_hash: hash,
+        pin_salt: salt,
+        pin_algo: algo,
+        failed_unlock_attempts: 0,
+        unlock_locked_until: null,
+      })
+      .eq("dashboard_id", data.id);
+    if (error) return { ok: false as const, error: "UPDATE_FAILED" };
+
+    await audit("dashboard.reset_pin", {
+      adminId: admin.adminId,
+      email: admin.email,
+      targetType: "dashboard",
+      targetId: data.id,
+    });
+    // PIN is returned ONCE to the admin UI; never logged.
+    return { ok: true as const, pin };
+  });
+
