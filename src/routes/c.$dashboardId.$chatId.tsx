@@ -593,7 +593,7 @@ function VisitorChatPage() {
                 }}
                 onBlur={() => typing.stop()}
                 onKeyDown={onKeyDown}
-                placeholder="Type a message… (Enter to send, Shift+Enter for new line)"
+                placeholder="Type something..."
                 rows={1}
                 maxLength={4000}
                 className="max-h-40 min-h-[44px] resize-none"
