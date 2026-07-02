@@ -385,9 +385,30 @@ function VisitorChatPage() {
             )}
             <ol className="space-y-2">
               {messages.map((m) => (
-                <MessageRow key={m.id} m={m} />
+                <MessageRow
+                  key={m.id}
+                  m={m}
+                  seen={
+                    m.sender === "visitor" &&
+                    !!readAt &&
+                    m.created_at <= readAt &&
+                    m.id === lastSeenVisitorId
+                  }
+                  failed={failedIds.has(m.id)}
+                  onRetry={() => retryMessage(m)}
+                />
               ))}
             </ol>
+            {hostTyping && (
+              <div className="mt-2 flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
+                <span className="inline-flex gap-1">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/60" />
+                </span>
+                <span>Host is typing…</span>
+              </div>
+            )}
           </div>
 
           {/* Composer */}
@@ -395,7 +416,12 @@ function VisitorChatPage() {
             <CardContent className="flex items-end gap-2 p-0">
               <Textarea
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                  if (e.target.value.trim()) typing.bump();
+                  else typing.stop();
+                }}
+                onBlur={() => typing.stop()}
                 onKeyDown={onKeyDown}
                 placeholder="Type a message… (Enter to send, Shift+Enter for new line)"
                 rows={1}
@@ -422,26 +448,65 @@ function VisitorChatPage() {
       </section>
     </PageShell>
   );
+}
 
-  function MessageRow({ m }: { m: Msg }) {
-    const mine = m.sender === "visitor";
-    return (
-      <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+function lastSeenVisitorIdOf(messages: Msg[], readAt: string | null): string | null {
+  if (!readAt) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.sender === "visitor" && m.created_at <= readAt) return m.id;
+  }
+  return null;
+}
+
+function MessageRow({
+  m,
+  seen,
+  failed,
+  onRetry,
+}: {
+  m: Msg;
+  seen: boolean;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  const mine = m.sender === "visitor";
+  return (
+    <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+      <div className="flex max-w-[80%] flex-col items-end gap-1">
         <div
-          className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
+          className={`rounded-2xl px-3 py-2 text-sm shadow-sm ${
             mine
               ? "bg-primary text-primary-foreground rounded-br-sm"
               : "border border-border/50 bg-card/50 rounded-bl-sm"
           }`}
         >
           <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>
-          <div className={`mt-1 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+          <div
+            className={`mt-1 text-[10px] ${
+              mine ? "text-primary-foreground/70" : "text-muted-foreground"
+            }`}
+          >
             {fmtTime(m.created_at)}
           </div>
         </div>
-      </li>
-    );
-  }
+        {mine && failed && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/20"
+          >
+            <AlertTriangle className="h-3 w-3" />
+            Failed — tap to retry
+            <RefreshCw className="h-3 w-3" />
+          </button>
+        )}
+        {mine && !failed && seen && (
+          <span className="text-[10px] text-muted-foreground">Seen</span>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function EmptyState({ icon, title, desc }: { icon: React.ReactNode; title: string; desc?: string }) {
