@@ -23,12 +23,10 @@ const errorMiddleware = createMiddleware().server(async ({ next }) => {
 // Global response hardening: prevent capability-in-URL leakage via referrer,
 // and stop intermediaries/browsers from caching sensitive HTML/RPC responses.
 const responseHardening = createMiddleware().server(async ({ next }) => {
-  const { setResponseHeaders } = await import("@tanstack/react-start/server");
-  setResponseHeaders({
-    "Referrer-Policy": "no-referrer",
-    "Cache-Control": "no-store, no-cache, must-revalidate, private",
-    "X-Content-Type-Options": "nosniff",
-  });
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Referrer-Policy", "no-referrer");
+  setResponseHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  setResponseHeader("X-Content-Type-Options", "nosniff");
   return next();
 });
 

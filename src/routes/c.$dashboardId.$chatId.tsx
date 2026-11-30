@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -18,11 +18,17 @@ import {
   type ConnState,
 } from "@/lib/chat-transport";
 import { broadcastOnce } from "@/lib/realtime-broadcast";
+import { closedChatDestination } from "@/lib/visitor-navigation";
 
 export const Route = createFileRoute("/c/$dashboardId/$chatId")({
   head: () => ({
     meta: [
       { title: "Anonymous Chat — NoTraceChat" },
+      { name: "description", content: "Exchange private messages and files in a temporary NoTraceChat conversation." },
+      { property: "og:title", content: "Anonymous Chat — NoTraceChat" },
+      { property: "og:description", content: "Exchange private messages and files in a temporary NoTraceChat conversation." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -483,12 +489,7 @@ function VisitorChatPage() {
     );
   }
   if (phase === "closed") {
-    return (
-      <TerminalCard
-        title="Conversation closed"
-        desc="This temporary conversation has been permanently removed. Messages are no longer available."
-      />
-    );
+    return <Navigate {...closedChatDestination(dashboardId)} />;
   }
 
   return (
