@@ -9,83 +9,43 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as UnlockRouteImport } from './routes/unlock'
-import { Route as UiRouteImport } from './routes/ui'
-import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as JoinRouteImport } from './routes/join'
-import { Route as ExpiredRouteImport } from './routes/expired'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as CreateRouteImport } from './routes/create'
-import { Route as AboutRouteImport } from './routes/about'
-import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
-import { Route as OnlyadminSystemRouteImport } from './routes/onlyadmin/system'
-import { Route as OnlyadminStorageRouteImport } from './routes/onlyadmin/storage'
-import { Route as OnlyadminSettingsRouteImport } from './routes/onlyadmin/settings'
-import { Route as OnlyadminSecurityRouteImport } from './routes/onlyadmin/security'
-import { Route as OnlyadminRealtimeRouteImport } from './routes/onlyadmin/realtime'
-import { Route as OnlyadminRateLimitsRouteImport } from './routes/onlyadmin/rate-limits'
-import { Route as OnlyadminProfileRouteImport } from './routes/onlyadmin/profile'
-import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
-import { Route as OnlyadminLogsRouteImport } from './routes/onlyadmin/logs'
-import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
-import { Route as OnlyadminIpManagementRouteImport } from './routes/onlyadmin/ip-management'
-import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
-import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
-import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
-import { Route as OnlyadminCleanupRouteImport } from './routes/onlyadmin/cleanup'
-import { Route as OnlyadminAnalyticsRouteImport } from './routes/onlyadmin/analytics'
-import { Route as OnlyadminActivityRouteImport } from './routes/onlyadmin/activity'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as CreateRouteImport } from './routes/create'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as ExpiredRouteImport } from './routes/expired'
+import { Route as JoinRouteImport } from './routes/join'
+import { Route as OnlyadminRouteRouteImport } from './routes/onlyadmin/route'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as UiRouteImport } from './routes/ui'
+import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as CDashboardIdRouteImport } from './routes/c.$dashboardId'
-import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
+import { Route as OnlyadminIndexRouteImport } from './routes/onlyadmin/index'
+import { Route as OnlyadminActivityRouteImport } from './routes/onlyadmin/activity'
+import { Route as OnlyadminAnalyticsRouteImport } from './routes/onlyadmin/analytics'
+import { Route as OnlyadminCleanupRouteImport } from './routes/onlyadmin/cleanup'
+import { Route as OnlyadminConversationsRouteImport } from './routes/onlyadmin/conversations'
+import { Route as OnlyadminDashboardsRouteImport } from './routes/onlyadmin/dashboards'
+import { Route as OnlyadminFilesRouteImport } from './routes/onlyadmin/files'
+import { Route as OnlyadminIpManagementRouteImport } from './routes/onlyadmin/ip-management'
+import { Route as OnlyadminLoginRouteImport } from './routes/onlyadmin/login'
+import { Route as OnlyadminLogsRouteImport } from './routes/onlyadmin/logs'
+import { Route as OnlyadminMessagesRouteImport } from './routes/onlyadmin/messages'
+import { Route as OnlyadminProfileRouteImport } from './routes/onlyadmin/profile'
+import { Route as OnlyadminRateLimitsRouteImport } from './routes/onlyadmin/rate-limits'
+import { Route as OnlyadminRealtimeRouteImport } from './routes/onlyadmin/realtime'
+import { Route as OnlyadminSecurityRouteImport } from './routes/onlyadmin/security'
+import { Route as OnlyadminSettingsRouteImport } from './routes/onlyadmin/settings'
+import { Route as OnlyadminStorageRouteImport } from './routes/onlyadmin/storage'
+import { Route as OnlyadminSystemRouteImport } from './routes/onlyadmin/system'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
+import { Route as CDashboardIdChatIdRouteImport } from './routes/c.$dashboardId.$chatId'
 
-const UnlockRoute = UnlockRouteImport.update({
-  id: '/unlock',
-  path: '/unlock',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const UiRoute = UiRouteImport.update({
-  id: '/ui',
-  path: '/ui',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
-  id: '/sitemap.xml',
-  path: '/sitemap.xml',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const JoinRoute = JoinRouteImport.update({
-  id: '/join',
-  path: '/join',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ExpiredRoute = ExpiredRouteImport.update({
-  id: '/expired',
-  path: '/expired',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CreateRoute = CreateRouteImport.update({
-  id: '/create',
-  path: '/create',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -93,14 +53,59 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExpiredRoute = ExpiredRouteImport.update({
+  id: '/expired',
+  path: '/expired',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinRoute = JoinRouteImport.update({
+  id: '/join',
+  path: '/join',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnlyadminRouteRoute = OnlyadminRouteRouteImport.update({
   id: '/onlyadmin',
   path: '/onlyadmin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UiRoute = UiRouteImport.update({
+  id: '/ui',
+  path: '/ui',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnlockRoute = UnlockRouteImport.update({
+  id: '/unlock',
+  path: '/unlock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CDashboardIdRoute = CDashboardIdRouteImport.update({
+  id: '/c/$dashboardId',
+  path: '/c/$dashboardId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnlyadminIndexRoute = OnlyadminIndexRouteImport.update({
@@ -108,79 +113,9 @@ const OnlyadminIndexRoute = OnlyadminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
-const OnlyadminSystemRoute = OnlyadminSystemRouteImport.update({
-  id: '/system',
-  path: '/system',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminStorageRoute = OnlyadminStorageRouteImport.update({
-  id: '/storage',
-  path: '/storage',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminSettingsRoute = OnlyadminSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminSecurityRoute = OnlyadminSecurityRouteImport.update({
-  id: '/security',
-  path: '/security',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminRealtimeRoute = OnlyadminRealtimeRouteImport.update({
-  id: '/realtime',
-  path: '/realtime',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminRateLimitsRoute = OnlyadminRateLimitsRouteImport.update({
-  id: '/rate-limits',
-  path: '/rate-limits',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminProfileRoute = OnlyadminProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminMessagesRoute = OnlyadminMessagesRouteImport.update({
-  id: '/messages',
-  path: '/messages',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminLogsRoute = OnlyadminLogsRouteImport.update({
-  id: '/logs',
-  path: '/logs',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminIpManagementRoute = OnlyadminIpManagementRouteImport.update({
-  id: '/ip-management',
-  path: '/ip-management',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminFilesRoute = OnlyadminFilesRouteImport.update({
-  id: '/files',
-  path: '/files',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
-  id: '/dashboards',
-  path: '/dashboards',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminConversationsRoute = OnlyadminConversationsRouteImport.update({
-  id: '/conversations',
-  path: '/conversations',
-  getParentRoute: () => OnlyadminRouteRoute,
-} as any)
-const OnlyadminCleanupRoute = OnlyadminCleanupRouteImport.update({
-  id: '/cleanup',
-  path: '/cleanup',
+const OnlyadminActivityRoute = OnlyadminActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
 const OnlyadminAnalyticsRoute = OnlyadminAnalyticsRouteImport.update({
@@ -188,25 +123,90 @@ const OnlyadminAnalyticsRoute = OnlyadminAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
-const OnlyadminActivityRoute = OnlyadminActivityRouteImport.update({
-  id: '/activity',
-  path: '/activity',
+const OnlyadminCleanupRoute = OnlyadminCleanupRouteImport.update({
+  id: '/cleanup',
+  path: '/cleanup',
   getParentRoute: () => OnlyadminRouteRoute,
 } as any)
-const CDashboardIdRoute = CDashboardIdRouteImport.update({
-  id: '/c/$dashboardId',
-  path: '/c/$dashboardId',
+const OnlyadminConversationsRoute = OnlyadminConversationsRouteImport.update({
+  id: '/conversations',
+  path: '/conversations',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminDashboardsRoute = OnlyadminDashboardsRouteImport.update({
+  id: '/dashboards',
+  path: '/dashboards',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminFilesRoute = OnlyadminFilesRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminIpManagementRoute = OnlyadminIpManagementRouteImport.update({
+  id: '/ip-management',
+  path: '/ip-management',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminLoginRoute = OnlyadminLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminLogsRoute = OnlyadminLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminMessagesRoute = OnlyadminMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminProfileRoute = OnlyadminProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminRateLimitsRoute = OnlyadminRateLimitsRouteImport.update({
+  id: '/rate-limits',
+  path: '/rate-limits',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminRealtimeRoute = OnlyadminRealtimeRouteImport.update({
+  id: '/realtime',
+  path: '/realtime',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminSecurityRoute = OnlyadminSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminSettingsRoute = OnlyadminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminStorageRoute = OnlyadminStorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const OnlyadminSystemRoute = OnlyadminSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => OnlyadminRouteRoute,
+} as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CDashboardIdChatIdRoute = CDashboardIdChatIdRouteImport.update({
   id: '/$chatId',
   path: '/$chatId',
   getParentRoute: () => CDashboardIdRoute,
-} as any)
-const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
-  id: '/api/public/health',
-  path: '/api/public/health',
-  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -440,67 +440,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/unlock': {
-      id: '/unlock'
-      path: '/unlock'
-      fullPath: '/unlock'
-      preLoaderRoute: typeof UnlockRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ui': {
-      id: '/ui'
-      path: '/ui'
-      fullPath: '/ui'
-      preLoaderRoute: typeof UiRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sitemap.xml': {
-      id: '/sitemap.xml'
-      path: '/sitemap.xml'
-      fullPath: '/sitemap.xml'
-      preLoaderRoute: typeof SitemapDotxmlRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/join': {
-      id: '/join'
-      path: '/join'
-      fullPath: '/join'
-      preLoaderRoute: typeof JoinRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/expired': {
-      id: '/expired'
-      path: '/expired'
-      fullPath: '/expired'
-      preLoaderRoute: typeof ExpiredRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dashboard': {
-      id: '/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/create': {
-      id: '/create'
-      path: '/create'
-      fullPath: '/create'
-      preLoaderRoute: typeof CreateRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -510,6 +454,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/expired': {
+      id: '/expired'
+      path: '/expired'
+      fullPath: '/expired'
+      preLoaderRoute: typeof ExpiredRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join': {
+      id: '/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof JoinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onlyadmin': {
       id: '/onlyadmin'
       path: '/onlyadmin'
@@ -517,11 +489,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ui': {
+      id: '/ui'
+      path: '/ui'
+      fullPath: '/ui'
+      preLoaderRoute: typeof UiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unlock': {
+      id: '/unlock'
+      path: '/unlock'
+      fullPath: '/unlock'
+      preLoaderRoute: typeof UnlockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$dashboardId': {
+      id: '/c/$dashboardId'
+      path: '/c/$dashboardId'
+      fullPath: '/c/$dashboardId'
+      preLoaderRoute: typeof CDashboardIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onlyadmin/': {
@@ -531,109 +538,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminIndexRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
-    '/onlyadmin/system': {
-      id: '/onlyadmin/system'
-      path: '/system'
-      fullPath: '/onlyadmin/system'
-      preLoaderRoute: typeof OnlyadminSystemRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/storage': {
-      id: '/onlyadmin/storage'
-      path: '/storage'
-      fullPath: '/onlyadmin/storage'
-      preLoaderRoute: typeof OnlyadminStorageRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/settings': {
-      id: '/onlyadmin/settings'
-      path: '/settings'
-      fullPath: '/onlyadmin/settings'
-      preLoaderRoute: typeof OnlyadminSettingsRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/security': {
-      id: '/onlyadmin/security'
-      path: '/security'
-      fullPath: '/onlyadmin/security'
-      preLoaderRoute: typeof OnlyadminSecurityRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/realtime': {
-      id: '/onlyadmin/realtime'
-      path: '/realtime'
-      fullPath: '/onlyadmin/realtime'
-      preLoaderRoute: typeof OnlyadminRealtimeRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/rate-limits': {
-      id: '/onlyadmin/rate-limits'
-      path: '/rate-limits'
-      fullPath: '/onlyadmin/rate-limits'
-      preLoaderRoute: typeof OnlyadminRateLimitsRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/profile': {
-      id: '/onlyadmin/profile'
-      path: '/profile'
-      fullPath: '/onlyadmin/profile'
-      preLoaderRoute: typeof OnlyadminProfileRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/messages': {
-      id: '/onlyadmin/messages'
-      path: '/messages'
-      fullPath: '/onlyadmin/messages'
-      preLoaderRoute: typeof OnlyadminMessagesRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/logs': {
-      id: '/onlyadmin/logs'
-      path: '/logs'
-      fullPath: '/onlyadmin/logs'
-      preLoaderRoute: typeof OnlyadminLogsRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/login': {
-      id: '/onlyadmin/login'
-      path: '/login'
-      fullPath: '/onlyadmin/login'
-      preLoaderRoute: typeof OnlyadminLoginRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/ip-management': {
-      id: '/onlyadmin/ip-management'
-      path: '/ip-management'
-      fullPath: '/onlyadmin/ip-management'
-      preLoaderRoute: typeof OnlyadminIpManagementRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/files': {
-      id: '/onlyadmin/files'
-      path: '/files'
-      fullPath: '/onlyadmin/files'
-      preLoaderRoute: typeof OnlyadminFilesRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/dashboards': {
-      id: '/onlyadmin/dashboards'
-      path: '/dashboards'
-      fullPath: '/onlyadmin/dashboards'
-      preLoaderRoute: typeof OnlyadminDashboardsRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/conversations': {
-      id: '/onlyadmin/conversations'
-      path: '/conversations'
-      fullPath: '/onlyadmin/conversations'
-      preLoaderRoute: typeof OnlyadminConversationsRouteImport
-      parentRoute: typeof OnlyadminRouteRoute
-    }
-    '/onlyadmin/cleanup': {
-      id: '/onlyadmin/cleanup'
-      path: '/cleanup'
-      fullPath: '/onlyadmin/cleanup'
-      preLoaderRoute: typeof OnlyadminCleanupRouteImport
+    '/onlyadmin/activity': {
+      id: '/onlyadmin/activity'
+      path: '/activity'
+      fullPath: '/onlyadmin/activity'
+      preLoaderRoute: typeof OnlyadminActivityRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
     '/onlyadmin/analytics': {
@@ -643,18 +552,116 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlyadminAnalyticsRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
-    '/onlyadmin/activity': {
-      id: '/onlyadmin/activity'
-      path: '/activity'
-      fullPath: '/onlyadmin/activity'
-      preLoaderRoute: typeof OnlyadminActivityRouteImport
+    '/onlyadmin/cleanup': {
+      id: '/onlyadmin/cleanup'
+      path: '/cleanup'
+      fullPath: '/onlyadmin/cleanup'
+      preLoaderRoute: typeof OnlyadminCleanupRouteImport
       parentRoute: typeof OnlyadminRouteRoute
     }
-    '/c/$dashboardId': {
-      id: '/c/$dashboardId'
-      path: '/c/$dashboardId'
-      fullPath: '/c/$dashboardId'
-      preLoaderRoute: typeof CDashboardIdRouteImport
+    '/onlyadmin/conversations': {
+      id: '/onlyadmin/conversations'
+      path: '/conversations'
+      fullPath: '/onlyadmin/conversations'
+      preLoaderRoute: typeof OnlyadminConversationsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/dashboards': {
+      id: '/onlyadmin/dashboards'
+      path: '/dashboards'
+      fullPath: '/onlyadmin/dashboards'
+      preLoaderRoute: typeof OnlyadminDashboardsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/files': {
+      id: '/onlyadmin/files'
+      path: '/files'
+      fullPath: '/onlyadmin/files'
+      preLoaderRoute: typeof OnlyadminFilesRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/ip-management': {
+      id: '/onlyadmin/ip-management'
+      path: '/ip-management'
+      fullPath: '/onlyadmin/ip-management'
+      preLoaderRoute: typeof OnlyadminIpManagementRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/login': {
+      id: '/onlyadmin/login'
+      path: '/login'
+      fullPath: '/onlyadmin/login'
+      preLoaderRoute: typeof OnlyadminLoginRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/logs': {
+      id: '/onlyadmin/logs'
+      path: '/logs'
+      fullPath: '/onlyadmin/logs'
+      preLoaderRoute: typeof OnlyadminLogsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/messages': {
+      id: '/onlyadmin/messages'
+      path: '/messages'
+      fullPath: '/onlyadmin/messages'
+      preLoaderRoute: typeof OnlyadminMessagesRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/profile': {
+      id: '/onlyadmin/profile'
+      path: '/profile'
+      fullPath: '/onlyadmin/profile'
+      preLoaderRoute: typeof OnlyadminProfileRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/rate-limits': {
+      id: '/onlyadmin/rate-limits'
+      path: '/rate-limits'
+      fullPath: '/onlyadmin/rate-limits'
+      preLoaderRoute: typeof OnlyadminRateLimitsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/realtime': {
+      id: '/onlyadmin/realtime'
+      path: '/realtime'
+      fullPath: '/onlyadmin/realtime'
+      preLoaderRoute: typeof OnlyadminRealtimeRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/security': {
+      id: '/onlyadmin/security'
+      path: '/security'
+      fullPath: '/onlyadmin/security'
+      preLoaderRoute: typeof OnlyadminSecurityRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/settings': {
+      id: '/onlyadmin/settings'
+      path: '/settings'
+      fullPath: '/onlyadmin/settings'
+      preLoaderRoute: typeof OnlyadminSettingsRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/storage': {
+      id: '/onlyadmin/storage'
+      path: '/storage'
+      fullPath: '/onlyadmin/storage'
+      preLoaderRoute: typeof OnlyadminStorageRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/onlyadmin/system': {
+      id: '/onlyadmin/system'
+      path: '/system'
+      fullPath: '/onlyadmin/system'
+      preLoaderRoute: typeof OnlyadminSystemRouteImport
+      parentRoute: typeof OnlyadminRouteRoute
+    }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/c/$dashboardId/$chatId': {
@@ -663,13 +670,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/c/$dashboardId/$chatId'
       preLoaderRoute: typeof CDashboardIdChatIdRouteImport
       parentRoute: typeof CDashboardIdRoute
-    }
-    '/api/public/health': {
-      id: '/api/public/health'
-      path: '/api/public/health'
-      fullPath: '/api/public/health'
-      preLoaderRoute: typeof ApiPublicHealthRouteImport
-      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -751,3 +751,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
