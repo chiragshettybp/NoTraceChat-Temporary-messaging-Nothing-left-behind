@@ -6,6 +6,7 @@ import { Features } from "@/components/landing/Features";
 import { PrivacySection } from "@/components/landing/PrivacySection";
 import { FAQ } from "@/components/landing/FAQ";
 import { FinalCTA } from "@/components/landing/FinalCTA";
+import { BlankPage } from "@/components/landing/BlankPage";
 
 const SITE_URL = "https://notracechat.lovable.app";
 const TITLE = "NoTraceChat — Temporary, anonymous messaging";
@@ -41,8 +42,14 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  component: LandingPage,
+  // TEMPORARY: the landing page is swapped for a blank page.
+  // To restore, change `component: BlankHome` back to `component: LandingPage`.
+  component: BlankHome,
 });
+
+function BlankHome() {
+  return <BlankPage />;
+}
 
 function LandingPage() {
   return (

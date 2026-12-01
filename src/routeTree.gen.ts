@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as BlankRouteImport } from './routes/blank'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ExpiredRouteImport } from './routes/expired'
@@ -51,6 +52,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlankRoute = BlankRouteImport.update({
+  id: '/blank',
+  path: '/blank',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -213,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onlyadmin': typeof OnlyadminRouteRouteWithChildren
   '/about': typeof AboutRoute
+  '/blank': typeof BlankRoute
   '/create': typeof CreateRoute
   '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
@@ -247,6 +254,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/blank': typeof BlankRoute
   '/create': typeof CreateRoute
   '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/onlyadmin': typeof OnlyadminRouteRouteWithChildren
   '/about': typeof AboutRoute
+  '/blank': typeof BlankRoute
   '/create': typeof CreateRoute
   '/dashboard': typeof DashboardRoute
   '/expired': typeof ExpiredRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/'
     | '/onlyadmin'
     | '/about'
+    | '/blank'
     | '/create'
     | '/dashboard'
     | '/expired'
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/blank'
     | '/create'
     | '/dashboard'
     | '/expired'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/'
     | '/onlyadmin'
     | '/about'
+    | '/blank'
     | '/create'
     | '/dashboard'
     | '/expired'
@@ -425,6 +437,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OnlyadminRouteRoute: typeof OnlyadminRouteRouteWithChildren
   AboutRoute: typeof AboutRoute
+  BlankRoute: typeof BlankRoute
   CreateRoute: typeof CreateRoute
   DashboardRoute: typeof DashboardRoute
   ExpiredRoute: typeof ExpiredRoute
@@ -452,6 +465,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blank': {
+      id: '/blank'
+      path: '/blank'
+      fullPath: '/blank'
+      preLoaderRoute: typeof BlankRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -736,6 +756,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnlyadminRouteRoute: OnlyadminRouteRouteWithChildren,
   AboutRoute: AboutRoute,
+  BlankRoute: BlankRoute,
   CreateRoute: CreateRoute,
   DashboardRoute: DashboardRoute,
   ExpiredRoute: ExpiredRoute,
