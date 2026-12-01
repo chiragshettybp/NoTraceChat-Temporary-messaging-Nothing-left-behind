@@ -49,6 +49,7 @@ function CreateDashboardPage() {
   const [confirmPin, setConfirmPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [companyName, setCompanyName] = useState("");
+  const [visitorTheme, setVisitorTheme] = useState<"dark" | "light">("dark");
   const [duration, setDuration] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,7 @@ function CreateDashboardPage() {
     setSubmitting(true);
     try {
       const { dashboardId } = await createDashboard({
-        data: { pin, durationSeconds: duration, companyName: companyName.trim() || null },
+        data: { pin, durationSeconds: duration, companyName: companyName.trim() || null, visitorTheme },
       });
 
       window.localStorage.setItem(HOST_DASHBOARD_KEY, dashboardId);
@@ -119,6 +120,26 @@ function CreateDashboardPage() {
                   autoComplete="organization"
                 />
                 <p className="text-xs text-muted-foreground">Shown to visitors instead of "host". You can change this later.</p>
+              </div>
+
+              {/* Visitor theme */}
+              <div className="space-y-2">
+                <Label id="theme-label">Visitor chat theme</Label>
+                <div role="radiogroup" aria-labelledby="theme-label" className="grid grid-cols-2 gap-2">
+                  {(["dark", "light"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="radio"
+                      aria-checked={visitorTheme === t}
+                      onClick={() => setVisitorTheme(t)}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-sm capitalize transition-colors ${visitorTheme === t ? "border-primary bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">How your chat page looks to visitors. You can change this later.</p>
               </div>
 
               {/* PIN */}

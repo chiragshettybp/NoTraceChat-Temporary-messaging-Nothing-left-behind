@@ -877,6 +877,14 @@ function SettingsAndEnd({
               />
             </div>
           ))}
+          <div className="flex items-center justify-between">
+            <Label htmlFor="s-lightTheme" className="text-xs text-muted-foreground">Light theme for visitors</Label>
+            <Switch
+              id="s-lightTheme"
+              checked={Boolean(meta.settings["lightTheme"])}
+              onCheckedChange={(v) => toggle("lightTheme", v)}
+            />
+          </div>
           <Separator />
           {!confirmEnd ? (
             <Button variant="destructive" size="sm" className="w-full" onClick={() => setConfirmEnd(true)}>

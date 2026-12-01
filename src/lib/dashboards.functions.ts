@@ -90,6 +90,7 @@ const createSchema = z.object({
     message: "Invalid session duration",
   }),
   companyName: z.string().trim().max(80).optional().nullable(),
+  visitorTheme: z.enum(["dark", "light"]).optional(),
 });
 
 export const createDashboard = createServerFn({ method: "POST" })
@@ -137,6 +138,11 @@ export const createDashboard = createServerFn({ method: "POST" })
     if (error) {
       console.error("createDashboard insert failed", error);
       throw new Error("Failed to create dashboard");
+    }
+    if (data.visitorTheme === "light") {
+      const { data: row } = await supabaseAdmin.from("dashboards").select("settings").eq("dashboard_id", dashboardId).maybeSingle();
+      const current = (row?.settings ?? {}) as Record<string, boolean>;
+      await supabaseAdmin.from("dashboards").update({ settings: { ...current, lightTheme: true } }).eq("dashboard_id", dashboardId);
     }
 
     // Establish host session immediately so the URL never needs to carry the capability.
@@ -272,14 +278,15 @@ export const getDashboardPublicMeta = createServerFn({ method: "POST" })
     const codeUpper = data.codeOrId.toUpperCase();
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
-      .select("dashboard_id, company_name, status, expires_at")
+      .select("dashboard_id, company_name, status, expires_at, settings")
       .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
       .maybeSingle();
-    if (!dashboard) return { companyName: null } as const;
+    if (!dashboard) return { companyName: null, lightTheme: false } as const;
     if (dashboard.status !== "active" || new Date(dashboard.expires_at) <= new Date()) {
-      return { companyName: null } as const;
+      return { companyName: null, lightTheme: false } as const;
     }
-    return { companyName: dashboard.company_name ?? null } as const;
+    const settings = (dashboard.settings ?? {}) as Record<string, boolean>;
+    return { companyName: dashboard.company_name ?? null, lightTheme: Boolean(settings["lightTheme"]) } as const;
   });
 
 
@@ -383,7 +390,7 @@ async function requireVisitorSession(dashboardId: string, chatId: string) {
 
   const { data: dashboard } = await supabaseAdmin
     .from("dashboards")
-    .select("dashboard_id, expires_at, status, company_name")
+    .select("dashboard_id, expires_at, status, company_name, settings")
     .eq("dashboard_id", dashboardId)
     .maybeSingle();
   if (!dashboard) throw new Error("DASHBOARD_EXPIRED");
@@ -427,6 +434,7 @@ export const getVisitorChat = createServerFn({ method: "POST" })
       dashboardId: dashboard.dashboard_id,
       expiresAt: dashboard.expires_at,
       companyName: dashboard.company_name ?? null,
+      lightTheme: Boolean(((dashboard.settings ?? {}) as Record<string, boolean>)["lightTheme"]),
       conversation: {
         id: conversation.id,
         anonNumber: conversation.anon_number,

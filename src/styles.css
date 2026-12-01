@@ -1059,3 +1059,48 @@ html, body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibi
     scroll-behavior: auto !important;
   }
 }
+
+/* Visitor light theme — chosen per dashboard by its owner */
+html.theme-light {
+  color-scheme: light;
+  --background: oklch(0.97 0.003 250);
+  --foreground: oklch(0.18 0.005 270);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.005 270);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.005 270);
+  --primary: oklch(0.22 0.005 270);
+  --primary-foreground: oklch(0.98 0.002 250);
+  --secondary: oklch(0.92 0.003 250);
+  --secondary-foreground: oklch(0.2 0.005 270);
+  --muted: oklch(0.93 0.003 250);
+  --muted-foreground: oklch(0.45 0.005 260);
+  --accent: oklch(0.9 0.003 250);
+  --accent-foreground: oklch(0.18 0.005 270);
+  --border: oklch(0 0 0 / 0.1);
+  --input: oklch(0 0 0 / 0.08);
+  --ring: oklch(0.3 0.005 270 / 0.5);
+  --lg-base-1: hsl(var(--lg-tint-h) 20% 99% / 0.7);
+  --lg-base-2: hsl(var(--lg-tint-h) 20% 99% / 0.78);
+  --lg-base-3: hsl(var(--lg-tint-h) 20% 99% / 0.86);
+  --lg-base-4: hsl(var(--lg-tint-h) 20% 99% / 0.92);
+  --lg-shade: hsl(230 15% 80% / 0.4);
+  --lg-hi-1: rgba(255,255,255,0.5);
+  --lg-hi-2: rgba(255,255,255,0.7);
+  --lg-hi-3: rgba(255,255,255,0.9);
+  --lg-lo-1: rgba(0,0,0,0.04);
+  --lg-lo-2: rgba(0,0,0,0.08);
+  --lg-hair: rgba(0,0,0,0.08);
+  --lg-hair-strong: rgba(0,0,0,0.12);
+  --lg-ring: rgba(0,0,0,0.03);
+  --lg-inner-light: linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0) 55%);
+  --lg-ambient-1: 0 1px 0 rgba(255,255,255,0.6);
+  --lg-ambient-2: 0 4px 16px -12px rgba(0,0,0,0.18);
+  --lg-ambient-3: 0 16px 40px -24px rgba(0,0,0,0.22);
+}
+html.theme-light body {
+  background-color: #f2f2f7;
+  background-image:
+    radial-gradient(1200px 800px at 15% -10%, rgba(255,255,255,0.9), transparent 60%),
+    linear-gradient(180deg, #f5f5f9 0%, #ececf1 100%);
+}

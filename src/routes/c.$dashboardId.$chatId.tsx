@@ -1,3 +1,4 @@
+import { useVisitorTheme } from "@/lib/visitor-theme";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -102,6 +103,8 @@ function VisitorChatPage() {
   const [anonNumber, setAnonNumber] = useState<number | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
+  const [lightTheme, setLightTheme] = useState(false);
+  useVisitorTheme(lightTheme);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [conn, setConn] = useState<ConnState>(
@@ -166,6 +169,7 @@ function VisitorChatPage() {
       setAnonNumber(result.conversation.anonNumber);
       setExpiresAt(result.expiresAt);
       setCompanyName(result.companyName ?? null);
+      setLightTheme(Boolean(result.lightTheme));
       if (result.conversation.status !== "active") {
         setPhase("closed");
         return;

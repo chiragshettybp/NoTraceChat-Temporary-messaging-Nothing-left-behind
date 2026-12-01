@@ -1,3 +1,4 @@
+import { useVisitorTheme } from "@/lib/visitor-theme";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, MessageSquare } from "lucide-react";
@@ -48,6 +49,8 @@ function VisitorEntryPage() {
   const [loadingMsg, setLoadingMsg] = useState(LOADING_MESSAGES[0]);
   const [error, setError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
+  const [lightTheme, setLightTheme] = useState(false);
+  useVisitorTheme(lightTheme);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +59,7 @@ function VisitorEntryPage() {
         const code = dashboardId.trim();
         if (!SAFE_CODE.test(code)) return;
         const res = await fetchMeta({ data: { codeOrId: code } });
-        if (!cancelled) setCompanyName(res.companyName);
+        if (!cancelled) { setCompanyName(res.companyName); setLightTheme(res.lightTheme); }
       } catch {
         /* non-fatal — fall back to default copy */
       }
