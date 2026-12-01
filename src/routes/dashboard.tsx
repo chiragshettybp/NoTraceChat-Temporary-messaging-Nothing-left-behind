@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
-  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip, Sun, Moon,
 } from "lucide-react";
 import QRCode from "qrcode";
 
@@ -94,6 +94,11 @@ export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
       { title: "Dashboard — NoTraceChat" },
+      { name: "description", content: "Manage your NoTraceChat conversations, visitor theme, and temporary dashboard settings." },
+      { property: "og:title", content: "Dashboard — NoTraceChat" },
+      { property: "og:description", content: "Manage your NoTraceChat conversations, visitor theme, and temporary dashboard settings." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
       { name: "referrer", content: "no-referrer" },
     ],
@@ -830,17 +835,25 @@ function SettingsAndEnd({
   const [pin, setPin] = useState("");
   const [endErr, setEndErr] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const save = useServerFn(updateDashboardSettings);
   const end = useServerFn(endDashboard);
 
   const toggle = async (key: string, value: boolean) => {
+    if (savingSettings) return;
     const prev = meta.settings;
+    setSavingSettings(true);
+    setSettingsError(null);
     setMeta({ ...meta, settings: { ...prev, [key]: value } });
     try {
       const res = await save({ data: { dashboardId, settings: { [key]: value } } });
       setMeta({ ...meta, settings: res.settings });
     } catch {
       setMeta({ ...meta, settings: prev });
+      setSettingsError("Could not save your changes. Please try again.");
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -859,12 +872,41 @@ function SettingsAndEnd({
 
   return (
     <div className="border-t border-border/60">
-      <button
+      <div className="space-y-2 px-4 pt-3 pb-1">
+        <div className="flex items-center justify-between gap-2">
+          <Label id="dashboard-theme-label" className="text-xs text-muted-foreground">Visitor chat theme</Label>
+          {savingSettings && <Loader2 aria-label="Saving settings" className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+        </div>
+        <div role="group" aria-labelledby="dashboard-theme-label" className="grid grid-cols-2 gap-2">
+          <Button
+            variant={meta.settings["lightTheme"] ? "outline" : "default"}
+            aria-pressed={!meta.settings["lightTheme"]}
+            disabled={savingSettings}
+            className="min-h-11 gap-2"
+            onClick={() => toggle("lightTheme", false)}
+          >
+            <Moon className="h-4 w-4" /> Dark
+          </Button>
+          <Button
+            variant={meta.settings["lightTheme"] ? "default" : "outline"}
+            aria-pressed={Boolean(meta.settings["lightTheme"])}
+            disabled={savingSettings}
+            className="min-h-11 gap-2"
+            onClick={() => toggle("lightTheme", true)}
+          >
+            <Sun className="h-4 w-4" /> Light
+          </Button>
+        </div>
+        {settingsError && <p role="alert" className="text-xs text-destructive">{settingsError}</p>}
+      </div>
+      <Button
+        variant="ghost"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        aria-expanded={open}
+        className="min-h-11 w-full justify-start gap-2 px-4 text-sm text-muted-foreground"
       >
         <Settings2 className="h-4 w-4" /> Settings & danger zone
-      </button>
+      </Button>
       {open && (
         <div className="space-y-4 px-4 pb-4">
           {["realtime", "typing", "notifications", "files"].map((k) => (
@@ -873,18 +915,11 @@ function SettingsAndEnd({
               <Switch
                 id={`s-${k}`}
                 checked={Boolean(meta.settings[k])}
+                disabled={savingSettings}
                 onCheckedChange={(v) => toggle(k, v)}
               />
             </div>
           ))}
-          <div className="flex items-center justify-between">
-            <Label htmlFor="s-lightTheme" className="text-xs text-muted-foreground">Light theme for visitors</Label>
-            <Switch
-              id="s-lightTheme"
-              checked={Boolean(meta.settings["lightTheme"])}
-              onCheckedChange={(v) => toggle("lightTheme", v)}
-            />
-          </div>
           <Separator />
           {!confirmEnd ? (
             <Button variant="destructive" size="sm" className="w-full" onClick={() => setConfirmEnd(true)}>
