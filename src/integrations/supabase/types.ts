@@ -29,6 +29,7 @@ export type Database = {
           target_type: string | null
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           admin_email?: string | null
@@ -79,6 +80,7 @@ export type Database = {
           token_hash: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_id: string
           created_at?: string
@@ -113,7 +115,7 @@ export type Database = {
       }
       admin_settings: {
         Row: {
-          allowed_file_types: Json
+          allowed_file_types: NonNullable<Json>
           cleanup_schedule_minutes: number
           default_dashboard_duration_seconds: number
           id: number
@@ -121,11 +123,12 @@ export type Database = {
           max_dashboard_duration_seconds: number
           max_file_size_bytes: number
           platform_name: string
-          security_config: Json
+          security_config: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          allowed_file_types?: Json
+          allowed_file_types?: NonNullable<Json>
           cleanup_schedule_minutes?: number
           default_dashboard_duration_seconds?: number
           id?: number
@@ -133,11 +136,11 @@ export type Database = {
           max_dashboard_duration_seconds?: number
           max_file_size_bytes?: number
           platform_name?: string
-          security_config?: Json
+          security_config?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
-          allowed_file_types?: Json
+          allowed_file_types?: NonNullable<Json>
           cleanup_schedule_minutes?: number
           default_dashboard_duration_seconds?: number
           id?: number
@@ -145,7 +148,7 @@ export type Database = {
           max_dashboard_duration_seconds?: number
           max_file_size_bytes?: number
           platform_name?: string
-          security_config?: Json
+          security_config?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -165,6 +168,7 @@ export type Database = {
           role: Database["public"]["Enums"]["admin_role"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -209,6 +213,7 @@ export type Database = {
           target_id: string
           target_type: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           completed_at?: string | null
@@ -248,6 +253,7 @@ export type Database = {
           status: string
           unread_host: number
         }
+        ComputedFields: never
         Insert: {
           anon_number: number
           closed_at?: string | null
@@ -292,10 +298,11 @@ export type Database = {
           pin_hash: string
           pin_salt: string
           public_chat_code: string
-          settings: Json
+          settings: NonNullable<Json>
           status: string
           unlock_locked_until: string | null
         }
+        ComputedFields: never
         Insert: {
           chat_count?: number
           company_name?: string | null
@@ -309,7 +316,7 @@ export type Database = {
           pin_hash: string
           pin_salt: string
           public_chat_code: string
-          settings?: Json
+          settings?: NonNullable<Json>
           status?: string
           unlock_locked_until?: string | null
         }
@@ -326,7 +333,7 @@ export type Database = {
           pin_hash?: string
           pin_salt?: string
           public_chat_code?: string
-          settings?: Json
+          settings?: NonNullable<Json>
           status?: string
           unlock_locked_until?: string | null
         }
@@ -338,6 +345,7 @@ export type Database = {
           last_ping: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           id: number
           last_ping?: string
@@ -361,6 +369,7 @@ export type Database = {
           notes: string | null
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -402,6 +411,7 @@ export type Database = {
           last_seen: string
           request_count: number
         }
+        ComputedFields: never
         Insert: {
           chats_created?: number
           country?: string | null
@@ -437,6 +447,7 @@ export type Database = {
           id: string
           sender: string
         }
+        ComputedFields: never
         Insert: {
           attachment_name?: string | null
           attachment_path?: string | null
@@ -492,6 +503,7 @@ export type Database = {
           storage_bytes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bandwidth_bytes?: number
           chats_created?: number
@@ -535,6 +547,7 @@ export type Database = {
           temp_ban_seconds: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           burst_limit?: number
           cooldown_seconds?: number
@@ -580,6 +593,7 @@ export type Database = {
           severity: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id?: string | null
           created_at?: string
