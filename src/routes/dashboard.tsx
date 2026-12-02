@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
-  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip, Sun, Moon,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip, Sun, Moon, Volume2, VolumeX,
 } from "lucide-react";
 import QRCode from "qrcode";
 
@@ -22,6 +22,8 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useVisitorSound } from "@/hooks/use-visitor-sound";
+import { VisitorArrivals } from "@/lib/visitor-arrivals";
 import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
@@ -128,6 +130,13 @@ function DashboardPage() {
   const chatChannelRef = useRef<RealtimeChannel | null>(null);
   const visitorTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const arrivalsRef = useRef(new VisitorArrivals());
+  const sound = useVisitorSound();
+  const playVisitorSound = sound.play;
+
+  const observeArrival = useCallback((id: string) => {
+    if (arrivalsRef.current.arrival(id)) playVisitorSound();
+  }, [playVisitorSound]);
 
   const applyIncomingMessage = useCallback((m: Msg) => {
     if (!m?.id || !m.conversation_id) return;
@@ -166,11 +175,14 @@ function DashboardPage() {
     if (!dashboardId) return;
     try {
       const r = await listConvos({ data: { dashboardId } });
-      setConversations((r.conversations as Convo[]) ?? []);
+      const next = (r.conversations as Convo[]) ?? [];
+      const arrivals = arrivalsRef.current.snapshot(next.map((c) => c.id));
+      for (let i = 0; i < arrivals; i++) playVisitorSound();
+      setConversations(next);
     } catch (e) {
       handleSessionError(e);
     }
-  }, [dashboardId, listConvos, handleSessionError]);
+  }, [dashboardId, listConvos, handleSessionError, playVisitorSound]);
 
   const refreshSelectedMessages = useCallback(async (conversationId = selectedId) => {
     if (!dashboardId || !conversationId) return;
@@ -255,6 +267,7 @@ function DashboardPage() {
       .on("broadcast", { event: "msg" }, ({ payload }) => applyIncomingMessage(payload as Msg))
       .on("broadcast", { event: "convo-new" }, ({ payload }) => {
         const c = payload as Convo;
+        observeArrival(c.id);
         setConversations((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
       })
       .on("broadcast", { event: "convo-update" }, ({ payload }) => {
@@ -278,6 +291,7 @@ function DashboardPage() {
         { event: "INSERT", schema: "public", table: "conversations", filter: `dashboard_id=eq.${dashboardId}` },
         ({ new: row }) => {
           const c = row as Convo;
+          observeArrival(c.id);
           setConversations((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
         },
       )
@@ -340,7 +354,7 @@ function DashboardPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [meta, dashboardId, router, refreshConversations, applyIncomingMessage]);
+  }, [meta, dashboardId, router, refreshConversations, applyIncomingMessage, observeArrival]);
 
   // navigator online/offline
   useEffect(() => {
@@ -554,6 +568,21 @@ function DashboardPage() {
 
         {/* Center */}
         <main className="flex min-w-0 flex-1 flex-col">
+          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <span className="text-sm font-medium text-foreground">New visitor sound</span>
+            <div className="flex items-center gap-2">
+              {sound.enabled && (
+                <Button variant="ghost" size="sm" className="min-h-11" onClick={sound.play}>
+                  <Volume2 className="h-4 w-4" /> Test sound
+                </Button>
+              )}
+              <Button variant={sound.enabled ? "outline" : "default"} size="sm" className="min-h-11" onClick={sound.enabled ? sound.mute : sound.enable} aria-pressed={sound.enabled}>
+                {sound.enabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                {sound.enabled ? "Mute sound" : "Enable Sound"}
+              </Button>
+            </div>
+            {sound.error && <p role="alert" className="w-full text-xs text-destructive">{sound.error}</p>}
+          </div>
           <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
             {selected ? (
               <ConversationPanel
