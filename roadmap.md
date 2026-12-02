@@ -1,0 +1,3 @@
+- [x] Make links blue and clickable in host and visitor messages.
+- [x] Replace silver message bubbles with near-black grey in both themes.
+- [x] Verify link detection and the two-sided chat flow.

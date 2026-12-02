@@ -58,6 +58,7 @@
     "html2canvas": "^1.4.1",
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
+    "linkifyjs": "^4.4.0",
     "lucide-react": "0.462.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",

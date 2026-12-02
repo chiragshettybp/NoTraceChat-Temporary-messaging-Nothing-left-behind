@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import { MessageBody } from "@/components/chat/MessageBody";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import { ensureChatFilesBucket, getVisitorChat, sendVisitorMessage } from "@/lib/dashboards.functions";
 import {
@@ -644,20 +645,18 @@ function MessageRow({
   const mine = m.sender === "visitor";
   return (
     <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className="flex max-w-[80%] flex-col items-end gap-1">
+      <div className="flex min-w-0 max-w-[80%] flex-col items-end gap-1">
         <div
-          className={`rounded-2xl px-3 py-2 text-sm shadow-sm ${
+          className={`chat-bubble min-w-0 max-w-full rounded-2xl px-3 py-2 text-sm shadow-sm ${
             mine
-              ? "bg-primary text-primary-foreground rounded-br-sm"
-              : "border border-border/50 bg-card/50 rounded-bl-sm"
+              ? "rounded-br-sm"
+              : "rounded-bl-sm"
           }`}
         >
-          {m.body && <div className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</div>}
+          {m.body && <MessageBody body={m.body} />}
           <AttachmentPreview message={m} mine={mine} dashboardId={dashboardId} />
           <div
-            className={`mt-1 text-[10px] ${
-              mine ? "text-primary-foreground/70" : "text-muted-foreground"
-            }`}
+            className="chat-bubble-meta mt-1 text-[10px]"
           >
             {fmtTime(m.created_at)}
           </div>

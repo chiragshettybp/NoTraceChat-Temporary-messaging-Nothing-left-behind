@@ -26,6 +26,7 @@ import { useVisitorSound } from "@/hooks/use-visitor-sound";
 import { VisitorArrivals } from "@/lib/visitor-arrivals";
 import { supabase } from "@/integrations/supabase/client";
 import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import { MessageBody } from "@/components/chat/MessageBody";
 import { MAX_CHAT_FILE_BYTES, type AttachmentDraft, uploadChatFile } from "@/lib/chat-files";
 import {
   getHostDashboard, sendHostMessage, updateDashboardSettings, updateCompanyName,
@@ -1111,14 +1112,14 @@ function ConversationPanel({
               const failed = failedIds.has(m.id);
               return (
                 <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                  <div className="flex max-w-[75%] flex-col items-end gap-1">
+                  <div className="flex min-w-0 max-w-[75%] flex-col items-end gap-1">
                     <div className={cn(
-                      "rounded-2xl px-3.5 py-2 text-sm",
-                      mine ? "bg-primary text-primary-foreground" : "bg-card/70 text-foreground",
+                      "chat-bubble min-w-0 max-w-full rounded-2xl px-3.5 py-2 text-sm",
+                      mine ? "rounded-br-sm" : "rounded-bl-sm",
                     )}>
-                      {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                      {m.body && <MessageBody body={m.body} />}
                       <AttachmentPreview message={m} mine={mine} dashboardId={dashboardId} />
-                      <div className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
+                      <div className="chat-bubble-meta mt-1 text-[10px]">
                         {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </div>
                     </div>
