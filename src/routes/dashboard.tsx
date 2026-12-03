@@ -143,6 +143,7 @@ function DashboardPage() {
     if (!m?.id || !m.conversation_id) return;
     const isNewMessage = !seenMessageIdsRef.current.has(m.id);
     seenMessageIdsRef.current.add(m.id);
+    if (isNewMessage && m.sender === "visitor") playVisitorSound();
     setMessages((prev) => upsertMsg(prev, m));
     setFailedIds((s) => {
       if (!s.has(m.id)) return s;
@@ -164,7 +165,7 @@ function DashboardPage() {
         })
         .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1));
     });
-  }, []);
+  }, [playVisitorSound]);
 
   const handleSessionError = useCallback((e: unknown) => {
     const msg = e instanceof Error ? e.message : "";
@@ -649,8 +650,8 @@ function SidebarInner({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className={cn("h-2 w-2 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
           {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : rtStatus === "reconnecting" ? "Reconnecting" : "Connecting"}
-          <span className="ml-auto font-mono text-[10px] uppercase tracking-wider">{dashboardId.slice(0, 6)}…</span>
         </div>
+        <DashboardIdField dashboardId={dashboardId} />
         <CompanyNameField meta={meta} setMeta={setMeta} dashboardId={dashboardId} />
         <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
         <ShareBlock code={meta.publicChatCode} />
@@ -1243,6 +1244,29 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="flex items-center justify-between text-xs">
       <span className="text-muted-foreground">{label}</span>
       <span className="text-right text-foreground">{value}</span>
+    </div>
+  );
+}
+
+function DashboardIdField({ dashboardId }: { dashboardId: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3 rounded-xl border border-border/60 bg-card/40 p-3">
+      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Dashboard ID</div>
+      <div className="mt-1 flex items-center gap-2">
+        <code className="min-w-0 flex-1 break-all font-mono text-sm font-semibold text-foreground">{dashboardId}</code>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0"
+          aria-label="Copy Dashboard ID"
+          onClick={async () => {
+            try { await navigator.clipboard.writeText(dashboardId); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
+          }}
+        >
+          {copied ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+        </Button>
+      </div>
     </div>
   );
 }
