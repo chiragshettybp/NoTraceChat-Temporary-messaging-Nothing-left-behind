@@ -1014,3 +1014,27 @@ export const signChatFileDownload = createServerFn({ method: "POST" })
       error: null,
     };
   });
+
+const savedRepliesSchema = z.object({
+  dashboardId: z.string(),
+  replies: z.array(z.string().trim().min(1).max(1000)).max(50),
+});
+function readReplies(settings: unknown): string[] {
+  const r = (settings as Record<string, unknown> | null)?.["savedReplies"];
+  return Array.isArray(r) ? r.filter((x): x is string => typeof x === "string") : [];
+}
+export const getSavedReplies = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { dashboard } = await requireHostSession(data.dashboardId);
+    return { replies: readReplies(dashboard.settings) };
+  });
+export const updateSavedReplies = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => savedRepliesSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, dashboard } = await requireHostSession(data.dashboardId);
+    const merged = { ...((dashboard.settings ?? {}) as Record<string, unknown>), savedReplies: data.replies };
+    const { error } = await supabaseAdmin.from("dashboards").update({ settings: merged as never }).eq("dashboard_id", data.dashboardId);
+    if (error) throw new Error("Failed to save replies");
+    return { replies: data.replies };
+  });

@@ -22,6 +22,9 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { getSavedReplies, updateSavedReplies } from "@/lib/dashboards.functions";
+import { MessageSquareText, Plus } from "lucide-react";
 import { useVisitorSound } from "@/hooks/use-visitor-sound";
 import { VisitorArrivals } from "@/lib/visitor-arrivals";
 import { supabase } from "@/integrations/supabase/client";
@@ -1172,6 +1175,7 @@ function ConversationPanel({
           <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => fileRef.current?.click()}>
             <Paperclip className="h-4 w-4" />
           </Button>
+          <SavedReplies dashboardId={dashboardId} onPick={(t) => setBody((b) => (b.trim() ? `${b} ${t}` : t))} />
           <Textarea
             value={body}
             onChange={(e) => {
@@ -1268,5 +1272,73 @@ function DashboardIdField({ dashboardId }: { dashboardId: string }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (text: string) => void }) {
+  const load = useServerFn(getSavedReplies);
+  const save = useServerFn(updateSavedReplies);
+  const [open, setOpen] = useState(false);
+  const [replies, setReplies] = useState<string[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || replies) return;
+    load({ data: { dashboardId } }).then((r) => setReplies(r.replies)).catch(() => setErr("Could not load saved replies."));
+  }, [open, replies, load, dashboardId]);
+
+  const persist = async (next: string[]) => {
+    const prev = replies;
+    setReplies(next); setBusy(true); setErr(null);
+    try { await save({ data: { dashboardId, replies: next } }); return true; }
+    catch { setReplies(prev); setErr("Could not save. Please try again."); return false; }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="Saved replies">
+          <MessageSquareText className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-[min(22rem,calc(100vw-1.5rem))] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-sm font-semibold">Saved replies</span>
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+        </div>
+        <div className="max-h-60 space-y-1.5 overflow-y-auto">
+          {replies === null && !err && <p className="text-xs text-muted-foreground">Loading…</p>}
+          {replies?.length === 0 && <p className="text-xs text-muted-foreground">No saved replies yet. Add one below.</p>}
+          {replies?.map((r, i) => (
+            <div key={`${i}-${r}`} className="flex items-start gap-1 rounded-lg border border-border/60 bg-card/40">
+              <button type="button" className="min-h-11 min-w-0 flex-1 break-words px-3 py-2 text-left text-sm hover:bg-accent/40 rounded-lg" onClick={() => { onPick(r); setOpen(false); }}>
+                {r}
+              </button>
+              <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label="Delete saved reply" disabled={busy} onClick={() => void persist(replies.filter((_, j) => j !== i))}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </div>
+        {err && <p className="mt-2 text-xs text-destructive">{err}</p>}
+        <form
+          className="mt-3 flex items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const t = draft.trim();
+            if (!t || !replies || replies.length >= 50) return;
+            if (await persist([...replies, t])) setDraft("");
+          }}
+        >
+          <Textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 1000))} placeholder="New saved reply…" rows={2} className="min-h-[44px] resize-none text-sm" />
+          <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="Add saved reply" disabled={!draft.trim() || busy || !replies}>
+            <Plus className="h-4 w-4" />
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }
