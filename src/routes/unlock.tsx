@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { unlockDashboard } from "@/lib/dashboards.functions";
 
-const ID_REGEX = /^[1-9A-HJ-NP-Za-km-z]{8,64}$/;
+const ID_REGEX = /^(?:[1-9A-HJ-NP-Za-km-z]{8,64}|[A-Za-z0-9]{6})$/;
 
 export const Route = createFileRoute("/unlock")({
   head: () => ({
@@ -83,7 +83,7 @@ function UnlockPage() {
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-6" noValidate>
               <div className="space-y-2">
-                <Label htmlFor="dashboard-id">Dashboard ID</Label>
+                <Label htmlFor="dashboard-id">Dashboard ID or 6-character chat code</Label>
                 <Input
                   id="dashboard-id"
                   autoComplete="off"
@@ -93,7 +93,7 @@ function UnlockPage() {
                   inputMode="text"
                   placeholder="e.g. X7kQw8LmN2vPz4Ta"
                   value={dashboardId}
-                  onChange={(e) => setDashboardId(e.target.value.replace(/\s/g, ""))}
+                  onChange={(e) => setDashboardId(e.target.value.replace(/^.*\/c\//, "").replace(/[\s/]/g, ""))}
                   className="font-mono"
                   aria-invalid={idInvalidShown}
                 />

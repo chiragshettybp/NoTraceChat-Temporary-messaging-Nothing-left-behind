@@ -160,7 +160,7 @@ export const createDashboard = createServerFn({ method: "POST" })
   });
 
 const unlockSchema = z.object({
-  dashboardId: z.string().trim().min(8).max(64).regex(/^[1-9A-HJ-NP-Za-km-z]+$/, "Invalid Dashboard ID"),
+  dashboardId: z.string().trim().min(6).max(64).regex(/^[1-9A-Za-z]+$/, "Invalid Dashboard ID"),
   pin: z.string().regex(/^\d{8}$/, "PIN must be exactly 8 digits"),
 });
 
@@ -178,7 +178,11 @@ export const unlockDashboard = createServerFn({ method: "POST" })
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
       .select("dashboard_id, pin_hash, pin_salt, expires_at, status, failed_unlock_attempts, unlock_locked_until")
-      .eq("dashboard_id", data.dashboardId)
+      .or(
+        data.dashboardId.length === 6
+          ? `public_chat_code.eq.${data.dashboardId.toUpperCase()}`
+          : `dashboard_id.eq.${data.dashboardId}`,
+      )
       .maybeSingle();
 
     // Constant-ish timing: always derive a hash even if row is missing.
