@@ -313,7 +313,7 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     const codeUpper = data.codeOrId.toUpperCase();
     const { data: dashboard } = await supabaseAdmin
       .from("dashboards")
-      .select("dashboard_id, expires_at, status, chat_count, company_name")
+      .select("dashboard_id, expires_at, status, chat_count, company_name, settings")
       .or(`dashboard_id.eq.${data.codeOrId},public_chat_code.eq.${codeUpper}`)
       .maybeSingle();
 
@@ -348,6 +348,18 @@ export const startVisitorChat = createServerFn({ method: "POST" })
     if (error || !created) {
       console.error("startVisitorChat insert failed", error);
       throw new Error("Failed to start chat");
+    }
+
+    // Opening message: auto-sent from the host when a visitor starts a chat.
+    const welcome = readWelcome(dashboard.settings);
+    if (welcome) {
+      const { error: wErr } = await supabaseAdmin.from("messages").insert({
+        conversation_id: created.id,
+        dashboard_id: dashboard.dashboard_id,
+        sender: "host",
+        body: welcome,
+      });
+      if (wErr) console.error("welcome message insert failed", wErr);
     }
 
     await supabaseAdmin
@@ -1019,19 +1031,36 @@ export const signChatFileDownload = createServerFn({ method: "POST" })
     };
   });
 
+const savedReplySchema = z.object({
+  tag: z.string().trim().min(1).max(40),
+  text: z.string().trim().min(1).max(1000),
+});
 const savedRepliesSchema = z.object({
   dashboardId: z.string(),
-  replies: z.array(z.string().trim().min(1).max(1000)).max(50),
+  replies: z.array(savedReplySchema).max(50),
 });
-function readReplies(settings: unknown): string[] {
+export type SavedReply = z.infer<typeof savedReplySchema>;
+function readReplies(settings: unknown): SavedReply[] {
   const r = (settings as Record<string, unknown> | null)?.["savedReplies"];
-  return Array.isArray(r) ? r.filter((x): x is string => typeof x === "string") : [];
+  if (!Array.isArray(r)) return [];
+  return r.flatMap((x): SavedReply[] => {
+    if (typeof x === "string") return [{ tag: x.split(/\s+/).slice(0, 2).join(" ").slice(0, 40), text: x }];
+    if (x && typeof x === "object" && typeof (x as SavedReply).text === "string") {
+      const o = x as SavedReply;
+      return [{ tag: String(o.tag || o.text.slice(0, 20)), text: o.text }];
+    }
+    return [];
+  });
+}
+function readWelcome(settings: unknown): string | null {
+  const w = (settings as Record<string, unknown> | null)?.["welcomeMessage"];
+  return typeof w === "string" && w.trim() ? w.trim() : null;
 }
 export const getSavedReplies = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => dashboardIdSchema.parse(input))
   .handler(async ({ data }) => {
     const { dashboard } = await requireHostSession(data.dashboardId);
-    return { replies: readReplies(dashboard.settings) };
+    return { replies: readReplies(dashboard.settings), welcome: readWelcome(dashboard.settings) ?? "" };
   });
 export const updateSavedReplies = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => savedRepliesSchema.parse(input))
@@ -1041,4 +1070,14 @@ export const updateSavedReplies = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("dashboards").update({ settings: merged as never }).eq("dashboard_id", data.dashboardId);
     if (error) throw new Error("Failed to save replies");
     return { replies: data.replies };
+  });
+const welcomeSchema = z.object({ dashboardId: z.string(), welcome: z.string().trim().max(1000) });
+export const updateWelcomeMessage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => welcomeSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin, dashboard } = await requireHostSession(data.dashboardId);
+    const merged = { ...((dashboard.settings ?? {}) as Record<string, unknown>), welcomeMessage: data.welcome };
+    const { error } = await supabaseAdmin.from("dashboards").update({ settings: merged as never }).eq("dashboard_id", data.dashboardId);
+    if (error) throw new Error("Failed to save opening message");
+    return { welcome: data.welcome };
   });

@@ -111,7 +111,7 @@ function VisitorChatPage() {
   const [conn, setConn] = useState<ConnState>(
     typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting",
   );
-  const [hostOnline, setHostOnline] = useState(false);
+  const [, setHostOnline] = useState(false);
   const [hostTyping, setHostTyping] = useState(false);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -509,11 +509,11 @@ function VisitorChatPage() {
                 <span
                   className={cn(
                     "inline-block h-1.5 w-1.5 rounded-full",
-                    hostOnline ? "bg-emerald-400" : "bg-muted-foreground/40",
+                    "bg-emerald-400",
                   )}
                   aria-hidden
                 />
-                <span>{hostOnline ? `${companyName ?? "Host"} online` : `${companyName ?? "Host"} away`}</span>
+                <span>{`${companyName ?? "Host"} online`}</span>
               </div>
             </div>
           </header>

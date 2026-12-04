@@ -23,8 +23,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { getSavedReplies, updateSavedReplies } from "@/lib/dashboards.functions";
-import { MessageSquareText, Plus } from "lucide-react";
+import { getSavedReplies, updateSavedReplies, updateWelcomeMessage } from "@/lib/dashboards.functions";
+import { MessageSquareText, Plus, Tag, Sparkles, ImagePlus } from "lucide-react";
 import { useVisitorSound } from "@/hooks/use-visitor-sound";
 import { VisitorArrivals } from "@/lib/visitor-arrivals";
 import { supabase } from "@/integrations/supabase/client";
@@ -524,18 +524,14 @@ function DashboardPage() {
   }
 
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
+  const totalUnread = conversations.reduce((n, c) => n + (c.unread_host || 0), 0);
 
   return (
     <PageShell>
       <div className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-7xl gap-3 px-3 pb-3 lg:h-[calc(100dvh-5rem)] lg:px-4 lg:pb-4">
         {/* Mobile drawer trigger */}
-        <div className="lg:hidden fixed bottom-4 left-4 z-30">
+        <div className="lg:hidden">
           <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <SheetTrigger asChild>
-              <Button size="icon" variant="secondary" className="lg-material h-11 w-11 rounded-full shadow-lg">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
             <SheetContent side="left" className="w-[88vw] max-w-sm p-0">
               <SheetHeader className="border-b p-4"><SheetTitle>Dashboard</SheetTitle></SheetHeader>
               <SidebarInner
@@ -573,20 +569,36 @@ function DashboardPage() {
 
         {/* Center */}
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
-            <span className="text-sm font-medium text-foreground">New visitor sound</span>
-            <div className="flex items-center gap-2">
-              {sound.enabled && (
-                <Button variant="ghost" size="sm" className="min-h-11" onClick={sound.play}>
-                  <Volume2 className="h-4 w-4" /> Test sound
-                </Button>
-              )}
-              <Button variant={sound.enabled ? "outline" : "default"} size="sm" className="min-h-11" onClick={sound.enabled ? sound.mute : sound.enable} aria-pressed={sound.enabled}>
-                {sound.enabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                {sound.enabled ? "Mute sound" : "Enable Sound"}
+          <div className="lg-glass mb-3 shrink-0 rounded-2xl border border-border/60 p-3">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
+              <Button size="icon" variant="outline" className="h-11 w-11 lg:hidden" aria-label="Open dashboard menu" onClick={() => setDrawerOpen(true)}>
+                <Menu className="h-5 w-5" />
               </Button>
+              <div className="hidden lg:block" />
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold text-foreground">{meta.companyName || "Your inbox"}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-1.5 w-1.5 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
+                    {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}
+                  </span>
+                  <span>{conversations.length} chat{conversations.length === 1 ? "" : "s"}</span>
+                  <span className={cn(totalUnread > 0 && "font-semibold text-primary")}>{totalUnread} unread</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {sound.enabled && (
+                  <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Test sound" onClick={sound.play}>
+                    <Volume2 className="h-4 w-4" />
+                  </Button>
+                )}
+                <Button variant={sound.enabled ? "outline" : "default"} size="sm" className="min-h-11" onClick={sound.enabled ? sound.mute : sound.enable} aria-pressed={sound.enabled}>
+                  {sound.enabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  <span className="hidden sm:inline">{sound.enabled ? "Mute" : "Enable Sound"}</span>
+                </Button>
+              </div>
             </div>
-            {sound.error && <p role="alert" className="w-full text-xs text-destructive">{sound.error}</p>}
+            {sound.error && <p role="alert" className="mt-2 text-xs text-destructive">{sound.error}</p>}
           </div>
           <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
             {selected ? (
@@ -906,6 +918,7 @@ function SettingsAndEnd({
 
   return (
     <div className="border-t border-border/60">
+      <WelcomeMessageField dashboardId={dashboardId} />
       <div className="space-y-2 px-4 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2">
           <Label id="dashboard-theme-label" className="text-xs text-muted-foreground">Visitor chat theme</Label>
@@ -1014,6 +1027,9 @@ function ConversationPanel({
   const [confirmClose, setConfirmClose] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
 
   const typing = useMemo(() => createTypingSignal(onTyping), [onTyping]);
 
@@ -1073,7 +1089,25 @@ function ConversationPanel({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div
+      className="relative flex h-full flex-col"
+      onDragEnter={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); dragDepth.current++; setDragging(true); }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+      onDragLeave={() => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (dragDepth.current === 0) setDragging(false); }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault(); dragDepth.current = 0; setDragging(false);
+        onFilePick(e.dataTransfer.files[0] ?? null);
+        inputRef.current?.focus();
+      }}
+    >
+      {dragging && (
+        <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/80 backdrop-blur-sm">
+          <ImagePlus className="h-8 w-8 text-primary" />
+          <p className="text-sm font-medium">Drop image or file to attach</p>
+          <p className="text-xs text-muted-foreground">Up to 10 MB</p>
+        </div>
+      )}
       <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
         <div className="ds-tile tint-indigo h-9 w-9"><MessageSquare className="h-4 w-4 text-white" /></div>
         <div className="min-w-0 flex-1">
@@ -1165,6 +1199,7 @@ function ConversationPanel({
           </div>
         )}
         {fileError && <p className="mb-2 text-xs text-destructive">{fileError}</p>}
+        <SavedReplies dashboardId={dashboardId} onPick={(t) => { setBody(t); requestAnimationFrame(() => inputRef.current?.focus()); }} />
         <div className="flex items-end gap-2">
           <input
             ref={fileRef}
@@ -1175,8 +1210,8 @@ function ConversationPanel({
           <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => fileRef.current?.click()}>
             <Paperclip className="h-4 w-4" />
           </Button>
-          <SavedReplies dashboardId={dashboardId} onPick={(t) => setBody((b) => (b.trim() ? `${b} ${t}` : t))} />
           <Textarea
+            ref={inputRef}
             value={body}
             onChange={(e) => {
               setBody(e.target.value);
@@ -1275,21 +1310,23 @@ function DashboardIdField({ dashboardId }: { dashboardId: string }) {
   );
 }
 
+type SavedReply = { tag: string; text: string };
+
 function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (text: string) => void }) {
   const load = useServerFn(getSavedReplies);
   const save = useServerFn(updateSavedReplies);
   const [open, setOpen] = useState(false);
-  const [replies, setReplies] = useState<string[] | null>(null);
-  const [draft, setDraft] = useState("");
+  const [replies, setReplies] = useState<SavedReply[] | null>(null);
+  const [tag, setTag] = useState("");
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || replies) return;
-    load({ data: { dashboardId } }).then((r) => setReplies(r.replies)).catch(() => setErr("Could not load saved replies."));
-  }, [open, replies, load, dashboardId]);
+    load({ data: { dashboardId } }).then((r) => setReplies(r.replies)).catch(() => { setReplies([]); setErr("Could not load saved replies."); });
+  }, [load, dashboardId]);
 
-  const persist = async (next: string[]) => {
+  const persist = async (next: SavedReply[]) => {
     const prev = replies;
     setReplies(next); setBusy(true); setErr(null);
     try { await save({ data: { dashboardId, replies: next } }); return true; }
@@ -1298,47 +1335,96 @@ function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (t
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="Saved replies">
-          <MessageSquareText className="h-4 w-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-[min(22rem,calc(100vw-1.5rem))] p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-semibold">Saved replies</span>
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-        </div>
-        <div className="max-h-60 space-y-1.5 overflow-y-auto">
-          {replies === null && !err && <p className="text-xs text-muted-foreground">Loading…</p>}
-          {replies?.length === 0 && <p className="text-xs text-muted-foreground">No saved replies yet. Add one below.</p>}
-          {replies?.map((r, i) => (
-            <div key={`${i}-${r}`} className="flex items-start gap-1 rounded-lg border border-border/60 bg-card/40">
-              <button type="button" className="min-h-11 min-w-0 flex-1 break-words px-3 py-2 text-left text-sm hover:bg-accent/40 rounded-lg" onClick={() => { onPick(r); setOpen(false); }}>
-                {r}
-              </button>
-              <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label="Delete saved reply" disabled={busy} onClick={() => void persist(replies.filter((_, j) => j !== i))}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-        </div>
-        {err && <p className="mt-2 text-xs text-destructive">{err}</p>}
-        <form
-          className="mt-3 flex items-end gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const t = draft.trim();
-            if (!t || !replies || replies.length >= 50) return;
-            if (await persist([...replies, t])) setDraft("");
-          }}
-        >
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 1000))} placeholder="New saved reply…" rows={2} className="min-h-[44px] resize-none text-sm" />
-          <Button type="submit" size="icon" className="h-11 w-11 shrink-0" aria-label="Add saved reply" disabled={!draft.trim() || busy || !replies}>
-            <Plus className="h-4 w-4" />
+    <div className="mb-2 flex items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+        {replies?.length === 0 && (
+          <span className="py-1.5 text-[11px] text-muted-foreground">Add saved replies for one‑tap answers →</span>
+        )}
+        {replies?.map((r, i) => (
+          <button
+            key={`${i}-${r.tag}`}
+            type="button"
+            title={r.text}
+            onClick={() => onPick(r.text)}
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
+          >
+            <Tag className="h-3 w-3" /> {r.tag}
+          </button>
+        ))}
+      </div>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0 gap-1 px-2 text-xs" aria-label="Manage saved replies">
+            <MessageSquareText className="h-3.5 w-3.5" /> Manage
           </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="end" className="w-[min(24rem,calc(100vw-1.5rem))] p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-sm font-semibold">Saved replies</span>
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          </div>
+          <div className="max-h-60 space-y-1.5 overflow-y-auto">
+            {replies?.length === 0 && <p className="text-xs text-muted-foreground">No saved replies yet. Add one below.</p>}
+            {replies?.map((r, i) => (
+              <div key={`${i}-${r.tag}`} className="flex items-start gap-1 rounded-lg border border-border/60 bg-card/40 p-2">
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"><Tag className="h-3 w-3" />{r.tag}</span>
+                  <p className="mt-1 break-words text-xs text-muted-foreground">{r.text}</p>
+                </div>
+                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Delete saved reply" disabled={busy} onClick={() => void persist(replies.filter((_, j) => j !== i))}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+          {err && <p className="mt-2 text-xs text-destructive">{err}</p>}
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const tg = tag.trim(); const t = text.trim();
+              if (!tg || !t || !replies || replies.length >= 50) return;
+              if (await persist([...replies, { tag: tg, text: t }])) { setTag(""); setText(""); }
+            }}
+          >
+            <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 40))} placeholder="Tag (e.g. Pricing)" className="h-10 text-sm" />
+            <Textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} placeholder="Reply message…" rows={2} className="min-h-[44px] resize-none text-sm" />
+            <Button type="submit" size="sm" className="min-h-10 w-full gap-1" disabled={!tag.trim() || !text.trim() || busy || !replies}>
+              <Plus className="h-4 w-4" /> Add saved reply
+            </Button>
+          </form>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+function WelcomeMessageField({ dashboardId }: { dashboardId: string }) {
+  const load = useServerFn(getSavedReplies);
+  const save = useServerFn(updateWelcomeMessage);
+  const [value, setValue] = useState("");
+  const [saved, setSaved] = useState("");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  useEffect(() => {
+    load({ data: { dashboardId } }).then((r) => { setValue(r.welcome); setSaved(r.welcome); }).catch(() => {});
+  }, [load, dashboardId]);
+  const dirty = value.trim() !== saved.trim();
+  return (
+    <div className="space-y-2 px-4 pt-3">
+      <Label htmlFor="welcome-msg" className="flex items-center gap-1.5 text-xs text-muted-foreground"><Sparkles className="h-3.5 w-3.5" /> Opening message</Label>
+      <Textarea id="welcome-msg" value={value} onChange={(e) => { setValue(e.target.value.slice(0, 1000)); setState("idle"); }} placeholder="Hi! Thanks for reaching out — how can we help?" rows={2} className="min-h-[44px] resize-none text-sm" />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-muted-foreground">
+          {state === "error" ? <span className="text-destructive">Could not save.</span> : state === "saved" ? "Saved" : "Sent automatically when a visitor starts a chat."}
+        </span>
+        <Button size="sm" variant="outline" className="h-8 shrink-0" disabled={!dirty || state === "saving"} onClick={async () => {
+          setState("saving");
+          try { const r = await save({ data: { dashboardId, welcome: value } }); setSaved(r.welcome); setState("saved"); }
+          catch { setState("error"); }
+        }}>
+          {state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
+        </Button>
+      </div>
+    </div>
   );
 }
