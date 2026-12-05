@@ -1,3 +1,3 @@
-- [x] Make links blue and clickable in host and visitor messages.
-- [x] Replace silver message bubbles with near-black grey in both themes.
-- [x] Verify link detection and the two-sided chat flow.
+- [x] Inspect the host dashboard and existing UI foundation.
+- [x] Redesign the inbox, session settings, and mobile conversation layout without changing server behavior.
+- [ ] Verify real session actions, saved replies, visitor chat, uploads, sound, and desktop/mobile layouts.

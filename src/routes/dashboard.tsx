@@ -1,16 +1,15 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   AlertTriangle, Clock, Copy, QrCode, RefreshCw, Search, Settings2, X, Send, Trash2, ShieldAlert,
-  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Menu, Paperclip, Sun, Moon, Volume2, VolumeX,
+  MessageSquare, CheckCircle2, Loader2, WifiOff, Wifi, Paperclip, Sun, Moon, Volume2, VolumeX, ArrowLeft, ChevronRight, KeyRound, Inbox, ShieldCheck, Link2,
 } from "lucide-react";
 import QRCode from "qrcode";
 
 import { PageShell } from "@/components/landing/PageShell";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -22,7 +21,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getSavedReplies, updateSavedReplies, updateWelcomeMessage } from "@/lib/dashboards.functions";
 import { MessageSquareText, Plus, Tag, Sparkles, ImagePlus } from "lucide-react";
 import { useVisitorSound } from "@/hooks/use-visitor-sound";
@@ -127,7 +126,7 @@ function DashboardPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [rtStatus, setRtStatus] = useState<ConnState>("connecting");
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [workspace, setWorkspace] = useState<"inbox" | "session">("inbox");
   const [failedIds, setFailedIds] = useState<Set<string>>(() => new Set());
   const [visitorOnline, setVisitorOnline] = useState(false);
   const [visitorTyping, setVisitorTyping] = useState(false);
@@ -437,9 +436,10 @@ function DashboardPage() {
   const sendMsgFn = useServerFn(sendHostMessage);
   const attemptHostSend = useCallback(
     async (conversationId: string, clientId: string, text: string, attachment?: AttachmentDraft | null) => {
+      if (!dashboardId) return;
       try {
         await sendWithRetry(sendMsgFn, {
-          data: { dashboardId: dashboardId!, conversationId, body: text, clientId, attachment },
+          data: { dashboardId, conversationId, body: text, clientId, attachment },
         });
         setFailedIds((s) => {
           if (!s.has(clientId)) return s;
@@ -516,8 +516,10 @@ function DashboardPage() {
   if (!meta || !dashboardId) {
     return (
       <PageShell>
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <div className="host-workspace mx-auto max-w-[1440px] p-4 sm:p-6" role="status" aria-label="Loading dashboard">
+          <Skeleton className="mb-4 h-8 w-48" />
+          <div className="mb-6 grid grid-cols-3 gap-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>
+          <div className="grid gap-4 md:grid-cols-[280px_1fr]"><Skeleton className="h-[60dvh]" /><Skeleton className="hidden h-[60dvh] md:block" /></div>
         </div>
       </PageShell>
     );
@@ -528,110 +530,60 @@ function DashboardPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto flex h-[calc(100dvh-4rem)] w-full max-w-7xl gap-3 px-3 pb-3 lg:h-[calc(100dvh-5rem)] lg:px-4 lg:pb-4">
-        {/* Mobile drawer trigger */}
-        <div className="lg:hidden">
-          <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <SheetContent side="left" className="w-[88vw] max-w-sm p-0">
-              <SheetHeader className="border-b p-4"><SheetTitle>Dashboard</SheetTitle></SheetHeader>
-              <SidebarInner
-                meta={meta}
-                setMeta={setMeta}
-                dashboardId={dashboardId}
-                conversations={conversations}
-                selectedId={selectedId}
-                onSelect={(id) => {
-                  setSelectedId(id);
-                  setDrawerOpen(false);
-                }}
-                rtStatus={rtStatus}
-                router={router}
-              />
-            </SheetContent>
-          </Sheet>
-        </div>
-
-        {/* Left sidebar */}
-        <aside className="hidden lg:flex w-80 shrink-0 flex-col">
-          <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
-            <SidebarInner
-              meta={meta}
-              setMeta={setMeta}
-              dashboardId={dashboardId}
-              conversations={conversations}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              rtStatus={rtStatus}
-              router={router}
-            />
-          </Card>
-        </aside>
-
-        {/* Center */}
-        <main className="flex min-w-0 flex-1 flex-col">
-          <div className="lg-glass mb-3 shrink-0 rounded-2xl border border-border/60 p-3">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
-              <Button size="icon" variant="outline" className="h-11 w-11 lg:hidden" aria-label="Open dashboard menu" onClick={() => setDrawerOpen(true)}>
-                <Menu className="h-5 w-5" />
+      <div className="host-workspace mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-[1440px] flex-col px-4 sm:px-6 lg:px-8">
+        <header className="shrink-0 pt-5 sm:pt-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="mb-1 flex items-center gap-2 ios-caption-1 text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Private workspace</div>
+              <h1 className="truncate ios-title-2 sm:ios-title-1">{meta.companyName || "Your dashboard"}</h1>
+            </div>
+            <div className="flex items-center gap-1">
+              {sound.enabled && <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Test sound" title="Test sound" onClick={sound.play}><Volume2 /></Button>}
+              <Button variant="outline" className="h-11 px-3" aria-label={sound.enabled ? "Mute sound" : "Enable Sound"} title={sound.enabled ? "Mute sound" : "Enable sound"} onClick={sound.enabled ? sound.mute : sound.enable} aria-pressed={sound.enabled}>
+                {sound.enabled ? <VolumeX /> : <Volume2 />}<span className="hidden sm:inline">{sound.enabled ? "Mute" : "Enable sound"}</span>
               </Button>
-              <div className="hidden lg:block" />
-              <div className="min-w-0">
-                <div className="truncate text-base font-semibold text-foreground">{meta.companyName || "Your inbox"}</div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className={cn("h-1.5 w-1.5 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
-                    {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}
-                  </span>
-                  <span>{conversations.length} chat{conversations.length === 1 ? "" : "s"}</span>
-                  <span className={cn(totalUnread > 0 && "font-semibold text-primary")}>{totalUnread} unread</span>
-                </div>
+              <Button asChild variant="secondary" className="hidden h-11 sm:inline-flex"><Link to="/create"><Plus /> New session</Link></Button>
+            </div>
+          </div>
+          {sound.error && <p role="alert" className="mt-2 ios-caption-1 text-destructive">{sound.error}</p>}
+          <div className="mt-5 grid grid-cols-[1fr_1fr_auto] items-center gap-2 border-y border-border/60 py-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:gap-6 sm:py-4">
+            <div><p className="ios-caption-1 text-muted-foreground">Active chats</p><p className="mt-1 ios-title-3 tabular-nums">{conversations.filter(c => c.status !== "closed").length}</p></div>
+            <div><p className="ios-caption-1 text-muted-foreground">Unread</p><p className="mt-1 ios-title-3 tabular-nums">{totalUnread}</p></div>
+            <div className="hidden sm:block"><p className="ios-caption-1 text-muted-foreground">Access</p><p className="mt-1 flex items-center gap-2 ios-footnote"><KeyRound className="h-4 w-4 text-muted-foreground" /> PIN protected</p></div>
+            <div><p className="ios-caption-1 text-muted-foreground">Session expires in</p><Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} /></div>
+          </div>
+          <div className="flex items-center justify-between border-b border-border/60 py-2">
+            <div className="flex gap-1" role="tablist" aria-label="Dashboard views">
+              <Button role="tab" aria-selected={workspace === "inbox"} variant={workspace === "inbox" ? "secondary" : "ghost"} className="h-11 px-3" onClick={() => setWorkspace("inbox")}><Inbox /> Inbox</Button>
+              <Button role="tab" aria-selected={workspace === "session"} variant={workspace === "session" ? "secondary" : "ghost"} className="h-11 px-3" onClick={() => setWorkspace("session")}><Settings2 /> Session</Button>
+            </div>
+            <span className="flex items-center gap-1.5 ios-caption-1 text-muted-foreground"><span className={cn("h-1.5 w-1.5 rounded-full", rtStatus === "online" ? "tint-green" : rtStatus === "offline" ? "tint-red" : "tint-orange")} />{rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : "Connecting"}</span>
+          </div>
+        </header>
+        {workspace === "session" ? (
+          <section className="min-h-0 flex-1 overflow-y-auto py-5 sm:py-6" aria-label="Session settings">
+            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
+              <div className="min-w-0 space-y-6">
+                <div><h2 className="ios-headline">Session & access</h2><CompanyNameField meta={meta} setMeta={setMeta} dashboardId={dashboardId} /><DashboardIdField dashboardId={dashboardId} /><div className="mt-4 flex items-center gap-2 ios-footnote text-muted-foreground"><KeyRound className="h-4 w-4" /> Your PIN stays private and is never displayed.</div></div>
+                <div className="border-t border-border/60 pt-5"><h2 className="ios-headline">Invite visitors</h2><ShareBlock code={meta.publicChatCode} /></div>
+                <SettingsAndEnd meta={meta} setMeta={setMeta} dashboardId={dashboardId} router={router} />
+                <Button asChild variant="outline" className="h-11"><Link to="/create"><Plus /> Create new session</Link></Button>
               </div>
-              <div className="flex items-center gap-1.5">
-                {sound.enabled && (
-                  <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Test sound" onClick={sound.play}>
-                    <Volume2 className="h-4 w-4" />
-                  </Button>
-                )}
-                <Button variant={sound.enabled ? "outline" : "default"} size="sm" className="min-h-11" onClick={sound.enabled ? sound.mute : sound.enable} aria-pressed={sound.enabled}>
-                  {sound.enabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  <span className="hidden sm:inline">{sound.enabled ? "Mute" : "Enable Sound"}</span>
-                </Button>
+              <div className="min-w-0 space-y-6">
+                <div><h2 className="mb-4 ios-headline">Visitor experience</h2><WelcomeMessageField dashboardId={dashboardId} /></div>
+                <div className="border-t border-border/60 pt-5"><h2 className="mb-4 ios-headline">Saved replies</h2><SavedReplies dashboardId={dashboardId} onPick={() => setWorkspace("inbox")} manage /></div>
               </div>
             </div>
-            {sound.error && <p role="alert" className="mt-2 text-xs text-destructive">{sound.error}</p>}
+          </section>
+        ) : (
+          <div className="flex min-h-0 flex-1 py-4 sm:py-5">
+            <aside className={cn("min-h-0 w-full shrink-0 md:w-72 md:border-r md:border-border/60 md:pr-4", selected && "hidden md:block")} aria-label="Conversations">
+              <SidebarInner conversations={conversations} selectedId={selectedId} onSelect={setSelectedId} />
+            </aside>
+            <section className={cn("min-h-0 min-w-0 flex-1 md:pl-5", !selected && "hidden md:block")} aria-label="Conversation">
+              {selected ? <ConversationPanel key={selected.id} dashboardId={dashboardId} convo={selected} messages={messages.filter(m => m.conversation_id === selected.id)} failedIds={failedIds} visitorOnline={visitorOnline} visitorTyping={visitorTyping} onSend={(text, file) => doHostSend(selected.id, text, file)} onRetry={retryHostMessage} onTyping={sendHostTyping} onBack={() => setSelectedId(null)} onManageReplies={() => setWorkspace("session")} rtStatus={rtStatus} onClosed={() => { setSelectedId(null); setConversations(prev => prev.filter(c => c.id !== selected.id)); }} /> : <EmptyCenter count={conversations.length} publicChatCode={meta.publicChatCode} onShare={() => setWorkspace("session")} />}
+            </section>
           </div>
-          <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-0">
-            {selected ? (
-              <ConversationPanel
-                key={selected.id}
-                dashboardId={dashboardId}
-                convo={selected}
-                messages={messages.filter((m) => m.conversation_id === selected.id)}
-                failedIds={failedIds}
-                visitorOnline={visitorOnline}
-                visitorTyping={visitorTyping}
-                onSend={(text, file) => doHostSend(selected.id, text, file)}
-                onRetry={retryHostMessage}
-                onTyping={sendHostTyping}
-                onClosed={() => {
-                  const id = selected.id;
-                  setSelectedId(null);
-                  setConversations((prev) => prev.filter((c) => c.id !== id));
-                }}
-              />
-            ) : (
-              <EmptyCenter count={conversations.length} publicChatCode={meta.publicChatCode} />
-            )}
-          </Card>
-        </main>
-
-        {/* Right details */}
-        {selected && (
-          <aside className="hidden xl:flex w-72 shrink-0 flex-col">
-            <Card className="lg-glass flex h-full flex-col overflow-hidden border-border/60 p-4">
-              <DetailsPanel convo={selected} messageCount={messages.filter((m) => m.conversation_id === selected.id).length} rtStatus={rtStatus} />
-            </Card>
-          </aside>
         )}
       </div>
     </PageShell>
@@ -640,85 +592,21 @@ function DashboardPage() {
 
 // ---------------------------------------------------------------------------
 
-function SidebarInner({
-  meta, setMeta, dashboardId, conversations, selectedId, onSelect, rtStatus, router,
-}: {
-  meta: Meta;
-  setMeta: (m: Meta) => void;
-  dashboardId: string;
-  conversations: Convo[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  rtStatus: ConnState;
-  router: ReturnType<typeof useRouter>;
-}) {
+function SidebarInner({ conversations, selectedId, onSelect }: { conversations: Convo[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter((c) => String(c.anon_number).includes(q));
-  }, [conversations, query]);
-
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const filtered = useMemo(() => conversations.filter(c => String(c.anon_number).includes(query.trim()) && (filter === "all" || c.unread_host > 0)), [conversations, query, filter]);
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-border/60 p-4">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className={cn("h-2 w-2 rounded-full", rtStatus === "online" ? "bg-emerald-500" : rtStatus === "offline" ? "bg-destructive" : "bg-amber-500")} />
-          {rtStatus === "online" ? "Live" : rtStatus === "offline" ? "Offline" : rtStatus === "reconnecting" ? "Reconnecting" : "Connecting"}
-        </div>
-        <DashboardIdField dashboardId={dashboardId} />
-        <CompanyNameField meta={meta} setMeta={setMeta} dashboardId={dashboardId} />
-        <Countdown expiresAt={meta.expiresAt} onExpire={() => router.navigate({ to: "/expired" })} />
-        <ShareBlock code={meta.publicChatCode} />
-      </div>
-
-      <div className="border-b border-border/60 p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by number…"
-            className="pl-9"
-          />
-        </div>
-      </div>
-
-      <ScrollArea className="flex-1">
-        <div className="p-2">
-          {filtered.length === 0 ? (
-            <div className="p-6 text-center text-xs text-muted-foreground">
-              No conversations yet. Share your link — new chats appear here in real time.
-            </div>
-          ) : (
-            filtered.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => onSelect(c.id)}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
-                  selectedId === c.id ? "bg-card/80" : "hover:bg-card/40",
-                )}
-              >
-                <div className="ds-tile tint-indigo h-9 w-9 shrink-0">
-                  <MessageSquare className="h-4 w-4 text-white" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">Anonymous #{c.anon_number}</span>
-                    {c.unread_host > 0 && <Badge className="ml-auto h-5 px-1.5 text-[10px]">{c.unread_host}</Badge>}
-                  </div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {new Date(c.last_activity).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </div>
-                </div>
-              </button>
-            ))
-          )}
-        </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-3 flex items-center justify-between"><h2 className="ios-headline">Conversations</h2><span className="ios-caption-1 tabular-nums text-muted-foreground">{conversations.length}</span></div>
+      <div className="relative mb-3"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations…" aria-label="Search conversations" className="h-11 pl-9" /></div>
+      <div className="mb-3 flex gap-1" role="group" aria-label="Conversation filter">{(["all", "unread"] as const).map(f => <Button key={f} variant={filter === f ? "secondary" : "ghost"} className="h-11 flex-1 capitalize" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</Button>)}</div>
+      <ScrollArea className="min-h-0 flex-1">
+        {filtered.length === 0 ? <div className="py-12 text-center"><Inbox className="mx-auto mb-4 h-7 w-7 text-muted-foreground" /><p className="ios-subhead font-medium">{query ? "No matching conversations" : filter === "unread" ? "You're all caught up" : "Your inbox is ready"}</p><p className="mt-2 ios-footnote text-muted-foreground">{query ? "Try another visitor number." : filter === "unread" ? "No unread conversations." : "New visitor conversations will appear here."}</p></div> : <div className="space-y-1">{filtered.map(c => <Button key={c.id} variant="ghost" onClick={() => onSelect(c.id)} aria-pressed={selectedId === c.id} className={cn("h-auto min-h-20 w-full justify-start gap-3 whitespace-normal rounded-lg px-3 py-3 text-left", selectedId === c.id && "bg-secondary")}>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted"><MessageSquare className="h-4 w-4 text-muted-foreground" /></div>
+          <div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="truncate ios-footnote font-semibold">Anonymous #{c.anon_number}</span>{c.unread_host > 0 && <Badge className="h-5 min-w-5 justify-center px-1.5">{c.unread_host}</Badge>}</div><div className="mt-1 flex items-center justify-between gap-2 ios-caption-1 text-muted-foreground"><span className="capitalize">{c.status}</span><time>{new Date(c.last_activity).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div></div><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground md:hidden" />
+        </Button>)}</div>}
       </ScrollArea>
-
-      <SettingsAndEnd meta={meta} setMeta={setMeta} dashboardId={dashboardId} router={router} />
     </div>
   );
 }
@@ -752,7 +640,7 @@ function CompanyNameField({
 
   return (
     <div className="mt-3">
-      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Company name</Label>
+      <Label className="ios-caption-1 text-muted-foreground">Company name</Label>
       {editing ? (
         <div className="mt-1 flex items-center gap-1.5">
           <Input
@@ -765,23 +653,26 @@ function CompanyNameField({
               if (e.key === "Enter") { e.preventDefault(); void commit(); }
               else if (e.key === "Escape") { setValue(meta.companyName ?? ""); setEditing(false); }
             }}
-            className="h-8 text-sm"
+            aria-label="Company name"
+            className="h-11 text-sm"
           />
-          <Button size="sm" variant="ghost" className="h-8 px-2" onClick={commit} disabled={saving}>
+          <Button size="sm" variant="ghost" className="h-11 px-3" onClick={commit} disabled={saving}>
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
           </Button>
         </div>
       ) : (
-        <button
+        <Button
+          variant="ghost"
           type="button"
+          aria-label="Edit company name"
           onClick={() => setEditing(true)}
-          className="mt-1 flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-foreground transition-colors hover:border-border/60 hover:bg-card/40"
+          className="mt-1 h-11 w-full justify-between px-2 text-left text-sm text-foreground"
         >
           <span className={cn("truncate", !meta.companyName && "text-muted-foreground")}>
             {meta.companyName || "Set company name"}
           </span>
           <span className="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">Edit</span>
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -805,10 +696,10 @@ function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () =>
   const s = remaining % 60;
   const label = h > 0 ? `${h}h ${m}m ${s.toString().padStart(2, "0")}s` : `${m}:${s.toString().padStart(2, "0")}`;
   return (
-    <div className="mt-3 flex items-center gap-2">
-      <Clock className="h-4 w-4 text-primary" />
-      <span className="font-mono text-lg font-semibold tabular-nums text-foreground">{label}</span>
-      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">remaining</span>
+    <div className="mt-1 flex items-center gap-2">
+      <Clock className="hidden h-4 w-4 text-muted-foreground sm:block" />
+      <span className="ios-footnote font-semibold tabular-nums text-foreground">{label}</span>
+      
     </div>
   );
 }
@@ -840,13 +731,13 @@ function ShareBlock({ code }: { code: string }) {
     <div className="mt-3 space-y-2">
       <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-2 py-1.5">
         <code className="flex-1 truncate font-mono text-xs text-foreground">{link}</code>
-        <button onClick={copy} className="text-muted-foreground transition-colors hover:text-foreground">
-          {copied ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-        </button>
+        <Button variant="ghost" size="icon" aria-label="Copy chat link" title="Copy chat link" onClick={copy} className="h-11 w-11 shrink-0 text-muted-foreground">
+          {copied ? <CheckCircle2 className="h-4 w-4 text-foreground" /> : <Copy className="h-4 w-4" />}
+        </Button>
       </div>
       <Sheet open={qrOpen} onOpenChange={setQrOpen}>
         <SheetTrigger asChild>
-          <Button size="sm" variant="outline" className="w-full">
+          <Button size="sm" variant="outline" className="h-11 w-full">
             <QrCode className="mr-2 h-4 w-4" /> QR Code
           </Button>
         </SheetTrigger>
@@ -854,7 +745,7 @@ function ShareBlock({ code }: { code: string }) {
           <SheetHeader><SheetTitle>Public chat QR</SheetTitle></SheetHeader>
           <div className="mt-6 flex flex-col items-center gap-4">
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt="Public chat QR code" className="h-64 w-64 rounded-xl bg-white p-3" />
+              <img src={qrDataUrl} alt="Public chat QR code" className="h-64 w-64 rounded-xl bg-primary p-3" />
             ) : (
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             )}
@@ -876,7 +767,7 @@ function ShareBlock({ code }: { code: string }) {
 function SettingsAndEnd({
   meta, setMeta, dashboardId, router,
 }: { meta: Meta; setMeta: (m: Meta) => void; dashboardId: string; router: ReturnType<typeof useRouter> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pin, setPin] = useState("");
   const [endErr, setEndErr] = useState<string | null>(null);
@@ -918,7 +809,6 @@ function SettingsAndEnd({
 
   return (
     <div className="border-t border-border/60">
-      <WelcomeMessageField dashboardId={dashboardId} />
       <div className="space-y-2 px-4 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2">
           <Label id="dashboard-theme-label" className="text-xs text-muted-foreground">Visitor chat theme</Label>
@@ -969,7 +859,7 @@ function SettingsAndEnd({
           ))}
           <Separator />
           {!confirmEnd ? (
-            <Button variant="destructive" size="sm" className="w-full" onClick={() => setConfirmEnd(true)}>
+            <Button variant="destructive" size="sm" className="h-11 w-full" onClick={() => setConfirmEnd(true)}>
               <ShieldAlert className="mr-2 h-4 w-4" /> End dashboard
             </Button>
           ) : (
@@ -1005,7 +895,7 @@ function SettingsAndEnd({
 
 function ConversationPanel({
   dashboardId, convo, messages, failedIds, visitorOnline, visitorTyping,
-  onSend, onRetry, onTyping, onClosed,
+  onSend, onRetry, onTyping, onClosed, onBack, onManageReplies, rtStatus,
 }: {
   dashboardId: string;
   convo: Convo;
@@ -1017,6 +907,9 @@ function ConversationPanel({
   onRetry: (m: Msg) => void;
   onTyping: (state: "start" | "stop") => void;
   onClosed: () => void;
+  onBack: () => void;
+  onManageReplies: () => void;
+  rtStatus: ConnState;
 }) {
   const markRead = useServerFn(markConversationRead);
   const close = useServerFn(closeConversation);
@@ -1090,7 +983,7 @@ function ConversationPanel({
 
   return (
     <div
-      className="relative flex h-full flex-col"
+      className="relative flex h-full min-h-0 flex-col"
       onDragEnter={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); dragDepth.current++; setDragging(true); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
       onDragLeave={() => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (dragDepth.current === 0) setDragging(false); }}
@@ -1108,20 +1001,20 @@ function ConversationPanel({
           <p className="text-xs text-muted-foreground">Up to 10 MB</p>
         </div>
       )}
-      <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
-        <div className="ds-tile tint-indigo h-9 w-9"><MessageSquare className="h-4 w-4 text-white" /></div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3 sm:gap-3">
+        <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden" aria-label="Back to conversations" onClick={onBack}><ArrowLeft /></Button><div className="hidden h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted sm:flex"><MessageSquare className="h-4 w-4 text-muted-foreground" /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">Anonymous #{convo.anon_number}</div>
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span
               className={cn(
                 "inline-block h-1.5 w-1.5 rounded-full",
-                visitorOnline ? "bg-emerald-400" : "bg-muted-foreground/40",
+                visitorOnline ? "tint-green" : "bg-muted-foreground/40",
               )}
               aria-hidden
             />
             <span>{visitorOnline ? "Visitor online" : "Visitor away"}</span>
-            <span className="opacity-60">· Started {new Date(convo.created_at).toLocaleString()}</span>
+            <span className="hidden opacity-60 lg:inline">· Started {new Date(convo.created_at).toLocaleString()}</span>
           </div>
         </div>
         {!confirmClose ? (
@@ -1138,7 +1031,9 @@ function ConversationPanel({
         )}
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
+      <details className="shrink-0 border-b border-border/60 py-2"><summary className="cursor-pointer ios-caption-1 text-muted-foreground">Conversation details</summary><div className="py-3"><DetailsPanel convo={convo} messageCount={messages.length} rtStatus={rtStatus} /></div></details>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto py-5 sm:px-2">
         {messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             No messages yet — say hello.
@@ -1162,13 +1057,14 @@ function ConversationPanel({
                       </div>
                     </div>
                     {mine && failed && (
-                      <button
+                      <Button
+                        variant="ghost"
                         type="button"
                         onClick={() => onRetry(m)}
                         className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/20"
                       >
                         <AlertTriangle className="h-3 w-3" /> Failed — tap to retry <RefreshCw className="h-3 w-3" />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -1188,18 +1084,18 @@ function ConversationPanel({
         )}
       </div>
 
-      <div className="border-t border-border/60 p-3">
+      <div className="shrink-0 border-t border-border/60 pt-3 pb-1">
         {file && (
           <div className="mb-2 flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-3 py-2 text-xs">
             <Paperclip className="h-3.5 w-3.5 text-primary" />
             <span className="min-w-0 flex-1 truncate">{file.name}</span>
-            <button type="button" onClick={() => onFilePick(null)} className="text-muted-foreground hover:text-foreground">
+            <Button variant="ghost" size="icon" aria-label="Remove attachment" className="h-11 w-11 text-muted-foreground" type="button" onClick={() => onFilePick(null)}>
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </div>
         )}
         {fileError && <p className="mb-2 text-xs text-destructive">{fileError}</p>}
-        <SavedReplies dashboardId={dashboardId} onPick={(t) => { setBody(t); requestAnimationFrame(() => inputRef.current?.focus()); }} />
+        <SavedReplies dashboardId={dashboardId} onManage={onManageReplies} onPick={(t) => { setBody(t); requestAnimationFrame(() => inputRef.current?.focus()); }} />
         <div className="flex items-end gap-2">
           <input
             ref={fileRef}
@@ -1207,7 +1103,7 @@ function ConversationPanel({
             className="hidden"
             onChange={(e) => onFilePick(e.target.files?.[0] ?? null)}
           />
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => fileRef.current?.click()}>
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="Attach file" title="Attach file" onClick={() => fileRef.current?.click()}>
             <Paperclip className="h-4 w-4" />
           </Button>
           <Textarea
@@ -1225,12 +1121,12 @@ function ConversationPanel({
                 void doSend();
               }
             }}
-            placeholder="Reply to Anonymous…"
+            placeholder="Type something..."
             rows={1}
             className="max-h-40 min-h-[44px] resize-none"
             disabled={sending}
           />
-          <Button onClick={() => void doSend()} disabled={(!body.trim() && !file) || sending} size="icon" className="h-11 w-11 shrink-0">
+          <Button aria-label="Send message" title="Send message" onClick={() => void doSend()} disabled={(!body.trim() && !file) || sending} size="icon" className="h-11 w-11 shrink-0">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
@@ -1241,10 +1137,10 @@ function ConversationPanel({
 
 // ---------------------------------------------------------------------------
 
-function EmptyCenter({ count, publicChatCode }: { count: number; publicChatCode: string }) {
+function EmptyCenter({ count, publicChatCode, onShare }: { count: number; publicChatCode: string; onShare: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-      <div className="ds-tile tint-indigo h-12 w-12"><MessageSquare className="h-5 w-5 text-white" /></div>
+      <div className="mb-2 flex h-16 w-16 items-center justify-center rounded-2xl border border-border/60 bg-muted/40"><Inbox className="h-7 w-7 text-muted-foreground" /></div>
       <h2 className="text-lg font-semibold">
         {count === 0 ? "Waiting for your first chat" : "Select a conversation"}
       </h2>
@@ -1252,6 +1148,7 @@ function EmptyCenter({ count, publicChatCode }: { count: number; publicChatCode:
         Share your public code <span className="font-mono text-foreground">{publicChatCode}</span> — incoming
         conversations appear here in real time.
       </p>
+      <Button variant="outline" className="mt-3 h-11" onClick={onShare}><Link2 /> Share chat link</Button>
     </div>
   );
 }
@@ -1273,7 +1170,7 @@ function DetailsPanel({
       <Row label="Last activity" value={new Date(convo.last_activity).toLocaleTimeString()} />
       <Row label="Messages" value={messageCount} />
       <Row label="Status" value={<Badge variant="secondary">{convo.status}</Badge>} />
-      <Row label="Connection" value={<span className="flex items-center gap-1.5">{rtStatus === "online" ? <Wifi className="h-3.5 w-3.5 text-emerald-500" /> : <WifiOff className="h-3.5 w-3.5 text-destructive" />}{rtStatus}</span>} />
+      <Row label="Connection" value={<span className="flex items-center gap-1.5">{rtStatus === "online" ? <Wifi className="h-3.5 w-3.5 text-foreground" /> : <WifiOff className="h-3.5 w-3.5 text-destructive" />}{rtStatus}</span>} />
     </div>
   );
 }
@@ -1290,20 +1187,20 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function DashboardIdField({ dashboardId }: { dashboardId: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="mt-3 rounded-xl border border-border/60 bg-card/40 p-3">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Dashboard ID</div>
+    <div className="mt-4 rounded-lg border border-border/60 bg-muted/30 p-3">
+      <div className="ios-caption-1 font-medium text-muted-foreground">Dashboard ID</div>
       <div className="mt-1 flex items-center gap-2">
         <code className="min-w-0 flex-1 break-all font-mono text-sm font-semibold text-foreground">{dashboardId}</code>
         <Button
           variant="ghost"
           size="icon"
-          className="h-9 w-9 shrink-0"
+          className="h-11 w-11 shrink-0"
           aria-label="Copy Dashboard ID"
           onClick={async () => {
             try { await navigator.clipboard.writeText(dashboardId); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
           }}
         >
-          {copied ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+          {copied ? <CheckCircle2 className="h-4 w-4 text-foreground" /> : <Copy className="h-4 w-4" />}
         </Button>
       </div>
     </div>
@@ -1312,10 +1209,9 @@ function DashboardIdField({ dashboardId }: { dashboardId: string }) {
 
 type SavedReply = { tag: string; text: string };
 
-function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (text: string) => void }) {
+function SavedReplies({ dashboardId, onPick, manage = false, onManage }: { dashboardId: string; onPick: (text: string) => void; manage?: boolean; onManage?: () => void }) {
   const load = useServerFn(getSavedReplies);
   const save = useServerFn(updateSavedReplies);
-  const [open, setOpen] = useState(false);
   const [replies, setReplies] = useState<SavedReply[] | null>(null);
   const [tag, setTag] = useState("");
   const [text, setText] = useState("");
@@ -1334,31 +1230,9 @@ function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (t
     finally { setBusy(false); }
   };
 
+  if (!manage) return <div className="mb-2 flex items-center gap-1.5"><div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none]">{replies?.map((r, i) => <Button key={`${i}-${r.tag}`} variant="secondary" className="h-11 shrink-0 rounded-lg px-3 ios-caption-1" title={r.text} onClick={() => onPick(r.text)}><Tag />{r.tag}</Button>)}</div><Button variant="ghost" className="h-11 shrink-0 px-2" aria-label="Manage saved replies" title="Manage saved replies" onClick={onManage}><MessageSquareText /><span className="hidden sm:inline">Saved replies</span></Button></div>;
   return (
-    <div className="mb-2 flex items-center gap-1.5">
-      <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-        {replies?.length === 0 && (
-          <span className="py-1.5 text-[11px] text-muted-foreground">Add saved replies for one‑tap answers →</span>
-        )}
-        {replies?.map((r, i) => (
-          <button
-            key={`${i}-${r.tag}`}
-            type="button"
-            title={r.text}
-            onClick={() => onPick(r.text)}
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
-          >
-            <Tag className="h-3 w-3" /> {r.tag}
-          </button>
-        ))}
-      </div>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0 gap-1 px-2 text-xs" aria-label="Manage saved replies">
-            <MessageSquareText className="h-3.5 w-3.5" /> Manage
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-[min(24rem,calc(100vw-1.5rem))] p-3">
+    <div>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold">Saved replies</span>
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
@@ -1371,7 +1245,7 @@ function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (t
                   <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"><Tag className="h-3 w-3" />{r.tag}</span>
                   <p className="mt-1 break-words text-xs text-muted-foreground">{r.text}</p>
                 </div>
-                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Delete saved reply" disabled={busy} onClick={() => void persist(replies.filter((_, j) => j !== i))}>
+                <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label="Delete saved reply" disabled={busy} onClick={() => void persist(replies.filter((_, j) => j !== i))}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
@@ -1387,14 +1261,12 @@ function SavedReplies({ dashboardId, onPick }: { dashboardId: string; onPick: (t
               if (await persist([...replies, { tag: tg, text: t }])) { setTag(""); setText(""); }
             }}
           >
-            <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 40))} placeholder="Tag (e.g. Pricing)" className="h-10 text-sm" />
-            <Textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} placeholder="Reply message…" rows={2} className="min-h-[44px] resize-none text-sm" />
+            <Label htmlFor="reply-tag">Tag</Label><Input id="reply-tag" value={tag} onChange={(e) => setTag(e.target.value.slice(0, 40))} placeholder="Tag (e.g. Pricing)" className="h-10 text-sm" />
+            <Label htmlFor="reply-content">Reply content</Label><Textarea id="reply-content" value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} placeholder="Reply message…" rows={2} className="min-h-[88px] resize-none text-base sm:text-sm" />
             <Button type="submit" size="sm" className="min-h-10 w-full gap-1" disabled={!tag.trim() || !text.trim() || busy || !replies}>
               <Plus className="h-4 w-4" /> Add saved reply
             </Button>
           </form>
-        </PopoverContent>
-      </Popover>
     </div>
   );
 }
@@ -1404,20 +1276,21 @@ function WelcomeMessageField({ dashboardId }: { dashboardId: string }) {
   const save = useServerFn(updateWelcomeMessage);
   const [value, setValue] = useState("");
   const [saved, setSaved] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   useEffect(() => {
-    load({ data: { dashboardId } }).then((r) => { setValue(r.welcome); setSaved(r.welcome); }).catch(() => {});
+    load({ data: { dashboardId } }).then((r) => { setValue(r.welcome); setSaved(r.welcome); setLoaded(true); }).catch(() => { setState("error"); });
   }, [load, dashboardId]);
   const dirty = value.trim() !== saved.trim();
   return (
-    <div className="space-y-2 px-4 pt-3">
+    <div className="space-y-3">
       <Label htmlFor="welcome-msg" className="flex items-center gap-1.5 text-xs text-muted-foreground"><Sparkles className="h-3.5 w-3.5" /> Opening message</Label>
-      <Textarea id="welcome-msg" value={value} onChange={(e) => { setValue(e.target.value.slice(0, 1000)); setState("idle"); }} placeholder="Hi! Thanks for reaching out — how can we help?" rows={2} className="min-h-[44px] resize-none text-sm" />
+      <Textarea id="welcome-msg" disabled={!loaded} value={value} onChange={(e) => { setValue(e.target.value.slice(0, 1000)); setState("idle"); }} placeholder="Hi! Thanks for reaching out — how can we help?" rows={2} className="min-h-[88px] resize-none text-base sm:text-sm" />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-muted-foreground">
           {state === "error" ? <span className="text-destructive">Could not save.</span> : state === "saved" ? "Saved" : "Sent automatically when a visitor starts a chat."}
         </span>
-        <Button size="sm" variant="outline" className="h-8 shrink-0" disabled={!dirty || state === "saving"} onClick={async () => {
+        <Button size="sm" variant="outline" className="h-11 shrink-0" disabled={!dirty || state === "saving"} onClick={async () => {
           setState("saving");
           try { const r = await save({ data: { dashboardId, welcome: value } }); setSaved(r.welcome); setState("saved"); }
           catch { setState("error"); }

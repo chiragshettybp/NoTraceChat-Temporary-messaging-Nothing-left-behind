@@ -1125,3 +1125,11 @@ html.theme-light body {
     radial-gradient(1200px 800px at 15% -10%, rgba(255,255,255,0.9), transparent 60%),
     linear-gradient(180deg, #f5f5f9 0%, #ececf1 100%);
 }
+
+/* Host workspace: reuse the foundation's type and material tokens. */
+.host-workspace {
+  letter-spacing: 0;
+  & h1, & h2, & h3, & h4, & [class*="ios-"] { letter-spacing: 0; }
+  & input, & textarea { font-size: 16px; }
+  & summary { min-height: var(--ds-tap-min); display: flex; align-items: center; }
+}
